@@ -1,0 +1,979 @@
+import {
+  CII_ENTRIES,
+  CAPITAL_ASSET_CLASSES,
+  DTAA_COUNTRIES,
+  DTAA_PAYMENT_NATURES,
+  NOTICE_PACKS,
+  STATUTORY_ACTIONS,
+  computeAdvanceTax,
+  computeCapGainsExemption,
+  computeCapitalGains,
+  computeLimitationDate,
+  computeSalaryTax,
+  evaluateAuditApplicability,
+  evaluateDtaa,
+  evaluatePenaltyMatrix,
+  evaluatePresumptive,
+  evaluateResidency,
+  formatInr,
+  formatInrShorthand
+} from './engines.js';
+import { recommendItrForm } from './engines.js';
+import { escapeHtml } from './parser.js';
+import { ICONS } from './icons.js';
+
+const TOOL_TABS = ['1961 ↔ 2025', 'Calculators', 'Wizards', 'Tax Rates', 'Calendar', 'Forms 2026'];
+const CALC_DOMAINS = [
+  { id: 'tax', label: 'Tax & Salary' },
+  { id: 'cap', label: 'Cap Gains' },
+  { id: 'adv', label: 'Adv & Pen' },
+  { id: 'dtaa', label: 'TDS & DTAA' }
+];
+const WIZARD_MODES = ['Audit 63', 'Residency 6', 'ITR Form', '58 Presumptive', 'Deadlines', 'Notice Pack'];
+const FORM_CATEGORIES = ['All', 'TDS & TCS', 'Audit & Reports', 'Certificates', 'Compliance', 'International', 'Transfer Pricing', 'NPO & Trusts', 'Appeals', 'PAN & TAN'];
+const CAL_CATEGORIES = ['All', 'TDS/TCS', 'Tax Payment', 'ITR', 'Audit', 'Other IT Forms'];
+const CAL_ENTITIES = ['All', 'Salaried', 'Company', 'Audit Case', 'Deductor'];
+
+export function createInitialToolsState() {
+  return {
+    tab: 1, // Calculators default or 0 (1961 <-> 2025)
+    mappingQuery: '',
+    formsQuery: '',
+    formsCategory: 'All',
+    calCategory: 'All',
+    calEntity: 'All',
+    calcDomain: 'tax', // tax | cap | adv | dtaa
+    capSub: 'cg', // cg | exempt
+    advSub: 'adv', // adv | pen
+    wizardIdx: 0,
+    focusedNumericField: null,
+
+    // Salary Tax state
+    salary: {
+      basicPlusDa: 900_000, hraReceived: 360_000, rentPaid: 300_000, isMetroCity: true,
+      otherTaxableSalary: 240_000, employerNps: 0, salariedStdDedEnabled: true,
+      hasMotorCarPerk: false, carPerkLargeEngine: false, hasChauffeur: false,
+      loanPrincipal: 0, loanRateGapPct: 0, exemptGratuityOrLeave: 0,
+      oldChapterViiiDeductions: 200_000, ageBracket: 0,
+      showPerks: false
+    },
+    // Capital Gains state
+    capGains: {
+      assetClass: 'LAND_BUILDING', saleConsideration: 10_000_000, transferExpenses: 100_000,
+      costOfAcquisition: 4_000_000, costOfImprovement: 0, holdingMonths: 36,
+      purchaseFy: '2018-19', saleFy: '2026-27',
+      acquiredBeforeJuly23_2024: true, residentIndOrHuf: true, marginalSlabPct: 30
+    },
+    // Rollover Exemptions 82 / 85 / 86
+    exempt: {
+      sourceType: 'OTHER_LONG_TERM_ASSET', netSaleConsideration: 20_000_000,
+      longTermCapitalGain: 12_000_000, investedInNewHouse: 10_000_000,
+      investedInSec85Bonds: 2_000_000, effectiveTaxRatePct: 12.5
+    },
+    // Advance Tax state
+    advTax: {
+      totalEstimatedTax: 400_000, tdsTcsCredits: 50_000,
+      q1Paid: 0, q2Paid: 0, q3Paid: 0, q4Paid: 0,
+      lateReturnMonths: 0, lateReturnTotalIncome: 1_000_000, auditDelayMonths: 0,
+      showLateFee: false
+    },
+    // Penalty Matrix state
+    penalty: {
+      assessedTaxAddition: 500_000, isMisreporting: false,
+      expenseWithoutTds: 1_000_000, paidToNonResident: false,
+      tdsDefaultAmount: 0, cashLoanSec185Amount: 0, cashReceiptSec186Amount: 0,
+      showSecondary: false
+    },
+    // DTAA & Form 10F state
+    dtaa: {
+      isoCode: 'US', natureId: 'FTS', grossRemittance: 2_500_000, hasTrcAndForm10F: true
+    },
+    // Wizards states
+    auditWiz: { isProfession: false, turnoverOrReceipts: 18_000_000, cashReceiptsPct: 3, cashPaymentsPct: 4, optedOutPresumptiveLockIn: false },
+    resWiz: { daysCurrentYear: 190, daysPrev4Years: 420, daysPrev7Years: 800, yearsResidentInPrev10: 5, indianCitizenVisitingOrCrew: false, indianIncomeAbove15Lakh: false, notTaxResidentAnywhereElse: false },
+    itrWiz: { entity: 'INDIVIDUAL_HUF', incomeAbove50Lakh: false, hasCapitalGainsOrMultipleHp: false, hasForeignAssetsOrDirectorOrUnlisted: false, hasBusinessOrProfession: false, usesPresumptiveSec58: false, agriIncomeAbove5000: false },
+    presWiz: { isProfession: false, turnover: 12_000_000, digitalReceiptPct: 85, actualExpenses: 9_500_000 },
+    limWiz: { actionId: 'BELATED_REVISED', referenceIsoDate: '2026-03-31', escapedIncomeAbove50L: false },
+    noticeWiz: { selectedPackId: 'INQUIRY_268', checked: {} }
+  };
+}
+
+function renderNumRow(group, key, label, value, { unit = '₹', showShorthand = true, max = null } = {}) {
+  const stepChips = unit === '₹'
+    ? `<div class="quick-step-row" data-step-target="${group}.${key}">
+         <button type="button" class="step-chip" data-step-delta="100000">+1L</button>
+         <button type="button" class="step-chip" data-step-delta="500000">+5L</button>
+         <button type="button" class="step-chip" data-step-delta="2500000">+25L</button>
+         <button type="button" class="step-chip" data-step-clear="1">Clear</button>
+       </div>`
+    : '';
+  return `
+    <div class="num-block">
+      <div class="num-row">
+        <span style="font-size:14.5px;font-weight:500;">${escapeHtml(label)}</span>
+        <div class="num-input-box">
+          <div class="num-input-wrap">
+            ${unit === '₹' ? '<span style="color:var(--on-surface-var);font-weight:600;">₹</span>' : ''}
+            <input type="text" inputmode="numeric" pattern="[0-9]*"
+                   class="num-input" data-num-path="${group}.${key}"
+                   ${max !== null ? `data-max="${max}"` : ''}
+                   value="${value}" aria-label="${escapeHtml(label)}" />
+            ${unit !== '₹' ? `<span style="color:var(--on-surface-var);font-size:12px;">${escapeHtml(unit)}</span>` : ''}
+          </div>
+          ${showShorthand && unit === '₹' ? `<span class="num-shorthand" data-shorthand="${group}.${key}">${formatInrShorthand(value)}</span>` : ''}
+        </div>
+      </div>
+      ${stepChips}
+    </div>
+  `;
+}
+
+function renderToggleRow(group, key, label, sub, checked) {
+  return `
+    <label class="list-row" style="cursor:pointer;">
+      <div style="flex:1;padding-right:12px;">
+        <div style="font-size:14.5px;font-weight:500;">${escapeHtml(label)}</div>
+        ${sub ? `<div style="font-size:12px;color:var(--on-surface-var);">${escapeHtml(sub)}</div>` : ''}
+      </div>
+      <input type="checkbox" data-bool-path="${group}.${key}" ${checked ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--primary);" />
+    </label>
+  `;
+}
+
+function renderBreakdownRow(label, value, emphasis = false) {
+  return `
+    <div class="list-row" style="padding:10px 16px;cursor:default;">
+      <span style="font-size:14px;${emphasis ? 'font-weight:700;' : 'color:var(--on-surface-var);'}">${escapeHtml(label)}</span>
+      <span class="tnum" style="font-size:14px;font-weight:${emphasis ? '700' : '600'};">${escapeHtml(value)}</span>
+    </div>
+  `;
+}
+
+export function renderToolsScreen(db, state) {
+  const ts = state.tools;
+  const subTabsHtml = TOOL_TABS.map((t, idx) =>
+    `<button type="button" class="underline-tab ${ts.tab === idx ? 'selected' : ''}" data-tool-tab="${idx}">${t}</button>`
+  ).join('');
+
+  let bodyHtml = '';
+  if (ts.tab === 0) bodyHtml = renderMappingsTab(db, ts);
+  else if (ts.tab === 1) bodyHtml = renderCalculatorsTab(ts);
+  else if (ts.tab === 2) bodyHtml = renderWizardsTab(ts);
+  else if (ts.tab === 3) bodyHtml = renderTaxRatesTab();
+  else if (ts.tab === 4) bodyHtml = renderCalendarTab(db, ts);
+  else bodyHtml = renderFormsTab(db, ts);
+
+  return `
+    <div class="shell">
+      <div class="masthead" style="margin-bottom:8px;">
+        <div class="screen-title-row">
+          <h1 class="screen-title">Tools</h1>
+          <div class="header-actions">
+            <button type="button" class="icon-btn" data-action="go-home" title="Home">${ICONS.home}</button>
+            <button type="button" class="icon-btn" data-action="open-settings" title="Theme & Display Settings">${ICONS.settings}</button>
+          </div>
+        </div>
+        <div class="underline-tabs">${subTabsHtml}</div>
+      </div>
+      <div id="tools-body">${bodyHtml}</div>
+    </div>
+  `;
+}
+
+// Live refresh helper for Calculator/Wizard tickets without rebuilding <input> elements
+export function buildLiveTicketAndResults(ts) {
+  if (ts.tab === 1) {
+    if (ts.calcDomain === 'tax') return renderSalaryResultsHtml(ts.salary);
+    if (ts.calcDomain === 'cap') {
+      return ts.capSub === 'cg' ? renderCapGainsResultsHtml(ts.capGains) : renderExemptionsResultsHtml(ts.exempt);
+    }
+    if (ts.calcDomain === 'adv') {
+      return ts.advSub === 'adv' ? renderAdvTaxResultsHtml(ts.advTax) : renderPenaltyResultsHtml(ts.penalty);
+    }
+    return renderDtaaResultsHtml(ts.dtaa);
+  }
+  if (ts.tab === 2) {
+    if (ts.wizardIdx === 0) return renderAuditWizardResultHtml(ts.auditWiz);
+    if (ts.wizardIdx === 1) return renderResidencyWizardResultHtml(ts.resWiz);
+    if (ts.wizardIdx === 2) return renderItrWizardResultHtml(ts.itrWiz);
+    if (ts.wizardIdx === 3) return renderPresumptiveWizardResultHtml(ts.presWiz);
+    if (ts.wizardIdx === 4) return renderLimitationResultHtml(ts.limWiz);
+  }
+  return null;
+}
+
+function renderMappingsTab(db, ts) {
+  const rows = db.getSectionMappings(ts.mappingQuery);
+  const cards = rows.map((m) => `
+    <div class="card" style="padding:14px 16px;">
+      <div style="font-size:12px;font-weight:700;color:var(--secondary);margin-bottom:8px;">${escapeHtml(m.topic)}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button type="button" data-open-section="${m.sec2025Id || ''}"
+                style="text-align:left;padding:10px;border-radius:10px;border:none;background:var(--primary-container);color:var(--on-primary-container);cursor:pointer;">
+          <div style="font-size:11px;font-weight:700;color:var(--primary);">Act 2025 · Sec ${escapeHtml(m.sec2025Number)}</div>
+          <div style="font-size:12.5px;margin-top:2px;">${escapeHtml(m.sec2025Title)}</div>
+        </button>
+        <button type="button" data-open-section="${m.sec1961Id || ''}"
+                style="text-align:left;padding:10px;border-radius:10px;border:none;background:var(--surface-var);color:var(--on-bg);cursor:pointer;">
+          <div style="font-size:11px;font-weight:700;color:var(--on-surface-var);">Act 1961 · Sec ${escapeHtml(m.sec1961Number)}</div>
+          <div style="font-size:12.5px;margin-top:2px;">${escapeHtml(m.sec1961Title)}</div>
+        </button>
+      </div>
+      ${m.notes ? `<div style="font-size:12px;color:var(--on-surface-var);margin-top:8px;">${escapeHtml(m.notes)}</div>` : ''}
+      ${(m.sec2025Id && m.sec1961Id) ? `
+        <button type="button" data-compare-pair="${m.sec2025Id}:${m.sec1961Id}"
+                style="margin-top:8px;border:none;background:none;padding:2px 0;color:var(--primary);font-size:12.5px;font-weight:700;cursor:pointer;">
+          Compare Side-by-Side →
+        </button>
+      ` : ''}
+    </div>
+  `).join('');
+
+  return `
+    <div class="search-input-wrap" style="margin-bottom:12px;">
+      <span>${ICONS.search}</span>
+      <input type="search" class="search-input" id="mapping-query-input" value="${escapeHtml(ts.mappingQuery)}"
+             placeholder="Search 1961 or 2025 section (e.g. 80C, 115BAC, 54F)" />
+    </div>
+    <div class="section-label">${rows.length} section mappings</div>
+    <div id="mapping-list" style="display:flex;flex-direction:column;gap:12px;">${cards}</div>
+  `;
+}
+
+function renderCalculatorsTab(ts) {
+  const domainSeg = CALC_DOMAINS.map((d) =>
+    `<button type="button" class="${ts.calcDomain === d.id ? 'selected' : ''}" data-calc-domain="${d.id}">${d.label}</button>`
+  ).join('');
+
+  let inner = '';
+  if (ts.calcDomain === 'tax') {
+    const s = ts.salary;
+    inner = `
+      <div id="live-tool-result">${renderSalaryResultsHtml(s)}</div>
+      <div class="section-label">Salary & Deductions</div>
+      <div class="card">
+        ${renderNumRow('salary', 'basicPlusDa', 'Basic + DA', s.basicPlusDa)}
+        <div class="inset-divider"></div>
+        ${renderNumRow('salary', 'hraReceived', 'HRA Received', s.hraReceived)}
+        <div class="inset-divider"></div>
+        ${renderNumRow('salary', 'rentPaid', 'Annual Rent Paid', s.rentPaid)}
+        <div class="inset-divider"></div>
+        ${renderToggleRow('salary', 'isMetroCity', 'Metro City (50% HRA limit)', 'Delhi, Mumbai, Kolkata or Chennai', s.isMetroCity)}
+        <div class="inset-divider"></div>
+        ${renderNumRow('salary', 'otherTaxableSalary', 'Allowances / Bonus / Other', s.otherTaxableSalary)}
+        <div class="inset-divider"></div>
+        ${renderNumRow('salary', 'oldChapterViiiDeductions', 'Old Regime Ch. VIII (80C/D)', s.oldChapterViiiDeductions)}
+        <div class="inset-divider"></div>
+        ${renderToggleRow('salary', 'salariedStdDedEnabled', 'Standard Deduction (§ 19)', '₹75,000 New / ₹50,000 Old', s.salariedStdDedEnabled)}
+      </div>
+      <div class="card section-gap">
+        <button type="button" class="list-row" data-toggle-section="salary.showPerks">
+          <span style="font-weight:600;font-size:14px;">Rule 15 Perquisites, NPS & Exempt Retirals</span>
+          <span style="font-size:12px;color:var(--primary);">${s.showPerks ? 'Hide' : 'Expand'}</span>
+        </button>
+        ${s.showPerks ? `
+          <div class="inset-divider"></div>
+          ${renderNumRow('salary', 'employerNps', 'Employer NPS Contribution', s.employerNps)}
+          <div class="inset-divider"></div>
+          ${renderToggleRow('salary', 'hasMotorCarPerk', 'Motor Car Perquisite (Rule 15)', 'Employer car partly personal', s.hasMotorCarPerk)}
+          <div class="inset-divider"></div>
+          ${renderToggleRow('salary', 'carPerkLargeEngine', 'Engine > 1.6 Litre', '₹2,400/mo vs ₹1,800/mo', s.carPerkLargeEngine)}
+          <div class="inset-divider"></div>
+          ${renderToggleRow('salary', 'hasChauffeur', 'Chauffeur Provided', '+₹900/mo perquisite', s.hasChauffeur)}
+          <div class="inset-divider"></div>
+          ${renderNumRow('salary', 'exemptGratuityOrLeave', 'Exempt Gratuity / Leave', s.exemptGratuityOrLeave)}
+        ` : ''}
+      </div>
+    `;
+  } else if (ts.calcDomain === 'cap') {
+    const subSeg = `
+      <div class="h-scroll" style="margin-bottom:12px;">
+        <button type="button" class="chip-btn ${ts.capSub === 'cg' ? 'selected' : ''}" data-cap-sub="cg">Cap Gains (196-198)</button>
+        <button type="button" class="chip-btn ${ts.capSub === 'exempt' ? 'selected' : ''}" data-cap-sub="exempt">Exemptions (82/85/86)</button>
+      </div>
+    `;
+    if (ts.capSub === 'cg') {
+      const c = ts.capGains;
+      const clsChips = CAPITAL_ASSET_CLASSES.map((a) =>
+        `<button type="button" class="chip-btn ${c.assetClass === a.id ? 'selected' : ''}" data-set-choice="capGains.assetClass:${a.id}">${a.label}</button>`
+      ).join('');
+      const fyOptions = CII_ENTRIES.map(([fy]) => `<option value="${fy}" ${fy === c.purchaseFy ? 'selected' : ''}>${fy}</option>`).join('');
+      const saleFyOpts = CII_ENTRIES.map(([fy]) => `<option value="${fy}" ${fy === c.saleFy ? 'selected' : ''}>${fy}</option>`).join('');
+      inner = `
+        ${subSeg}
+        <div id="live-tool-result">${renderCapGainsResultsHtml(c)}</div>
+        <div class="section-label">Asset & Consideration</div>
+        <div class="h-scroll" style="margin-bottom:10px;">${clsChips}</div>
+        <div class="card">
+          ${renderNumRow('capGains', 'saleConsideration', 'Sale Consideration', c.saleConsideration)}
+          <div class="inset-divider"></div>
+          ${renderNumRow('capGains', 'transferExpenses', 'Transfer / Brokerage', c.transferExpenses)}
+          <div class="inset-divider"></div>
+          ${renderNumRow('capGains', 'costOfAcquisition', 'Cost of Acquisition', c.costOfAcquisition)}
+          <div class="inset-divider"></div>
+          ${renderNumRow('capGains', 'holdingMonths', 'Holding Period', c.holdingMonths, { unit: 'mo', showShorthand: false })}
+          <div class="inset-divider"></div>
+          <div class="list-row" style="cursor:default;">
+            <span style="font-size:14.5px;font-weight:500;">Purchase / Sale FY (CII)</span>
+            <div style="display:flex;gap:6px;">
+              <select data-select-path="capGains.purchaseFy" style="padding:6px 8px;border-radius:8px;border:1px solid var(--outline);background:var(--surface-var);">${fyOptions}</select>
+              <select data-select-path="capGains.saleFy" style="padding:6px 8px;border-radius:8px;border:1px solid var(--outline);background:var(--surface-var);">${saleFyOpts}</select>
+            </div>
+          </div>
+          <div class="inset-divider"></div>
+          ${renderToggleRow('capGains', 'acquiredBeforeJuly23_2024', 'Acquired before 23 Jul 2024', 'Sec 197(3) 20% indexation grandfathering', c.acquiredBeforeJuly23_2024)}
+          <div class="inset-divider"></div>
+          ${renderToggleRow('capGains', 'residentIndOrHuf', 'Resident Individual / HUF', 'Required for grandfathering option', c.residentIndOrHuf)}
+        </div>
+      `;
+    } else {
+      const e = ts.exempt;
+      inner = `
+        ${subSeg}
+        <div id="live-tool-result">${renderExemptionsResultsHtml(e)}</div>
+        <div class="section-label">Rollover Inputs (Sec 82 / 85 / 86)</div>
+        <div class="segmented" style="margin-bottom:12px;">
+          <button type="button" class="${e.sourceType === 'RESIDENTIAL_HOUSE' ? 'selected' : ''}" data-set-choice="exempt.sourceType:RESIDENTIAL_HOUSE">House Sale (Sec 82)</button>
+          <button type="button" class="${e.sourceType === 'OTHER_LONG_TERM_ASSET' ? 'selected' : ''}" data-set-choice="exempt.sourceType:OTHER_LONG_TERM_ASSET">Other Asset (Sec 86)</button>
+        </div>
+        <div class="card">
+          ${renderNumRow('exempt', 'netSaleConsideration', 'Net Sale Consideration', e.netSaleConsideration)}
+          <div class="inset-divider"></div>
+          ${renderNumRow('exempt', 'longTermCapitalGain', 'Long-Term Capital Gain', e.longTermCapitalGain)}
+          <div class="inset-divider"></div>
+          ${renderNumRow('exempt', 'investedInNewHouse', 'New Residential House Cost', e.investedInNewHouse)}
+          <div class="inset-divider"></div>
+          ${renderNumRow('exempt', 'investedInSec85Bonds', '54EC / Sec 85 Bonds (Cap ₹50L)', e.investedInSec85Bonds)}
+        </div>
+      `;
+    }
+  } else if (ts.calcDomain === 'adv') {
+    const subSeg = `
+      <div class="h-scroll" style="margin-bottom:12px;">
+        <button type="button" class="chip-btn ${ts.advSub === 'adv' ? 'selected' : ''}" data-adv-sub="adv">Adv Tax (408/425)</button>
+        <button type="button" class="chip-btn ${ts.advSub === 'pen' ? 'selected' : ''}" data-adv-sub="pen">Penalties (439/35)</button>
+      </div>
+    `;
+    if (ts.advSub === 'adv') {
+      const a = ts.advTax;
+      inner = `
+        ${subSeg}
+        <div id="live-tool-result">${renderAdvTaxResultsHtml(a)}</div>
+        <div class="section-label">Estimated Liability & Instalments</div>
+        <div class="card">
+          ${renderNumRow('advTax', 'totalEstimatedTax', 'Total Estimated Tax + Cess', a.totalEstimatedTax)}
+          <div class="inset-divider"></div>
+          ${renderNumRow('advTax', 'tdsTcsCredits', 'TDS / TCS Credits', a.tdsTcsCredits)}
+          <div class="inset-divider"></div>
+          ${renderNumRow('advTax', 'q1Paid', 'Q1 Paid (by 15 Jun · 15%)', a.q1Paid)}
+          <div class="inset-divider"></div>
+          ${renderNumRow('advTax', 'q2Paid', 'Q2 Paid (by 15 Sep · 45%)', a.q2Paid)}
+          <div class="inset-divider"></div>
+          ${renderNumRow('advTax', 'q3Paid', 'Q3 Paid (by 15 Dec · 75%)', a.q3Paid)}
+          <div class="inset-divider"></div>
+          ${renderNumRow('advTax', 'q4Paid', 'Q4 Paid (by 15 Mar · 100%)', a.q4Paid)}
+        </div>
+        <div class="card section-gap">
+          <button type="button" class="list-row" data-toggle-section="advTax.showLateFee">
+            <span style="font-weight:600;font-size:14px;">Late Return & Audit Fees (Sec 423/428)</span>
+            <span style="font-size:12px;color:var(--primary);">${a.showLateFee ? 'Hide' : 'Expand'}</span>
+          </button>
+          ${a.showLateFee ? `
+            <div class="inset-divider"></div>
+            ${renderNumRow('advTax', 'lateReturnMonths', 'Late Return Delay', a.lateReturnMonths, { unit: 'mo', showShorthand: false })}
+            <div class="inset-divider"></div>
+            ${renderNumRow('advTax', 'auditDelayMonths', 'Tax Audit Delay', a.auditDelayMonths, { unit: 'mo', showShorthand: false })}
+          ` : ''}
+        </div>
+      `;
+    } else {
+      const p = ts.penalty;
+      inner = `
+        ${subSeg}
+        <div id="live-tool-result">${renderPenaltyResultsHtml(p)}</div>
+        <div class="section-label">Exposure Inputs</div>
+        <div class="card">
+          ${renderNumRow('penalty', 'assessedTaxAddition', 'Tax on Assessed Addition', p.assessedTaxAddition)}
+          <div class="inset-divider"></div>
+          <div style="padding:12px 16px;">
+            <div style="font-size:12px;color:var(--on-surface-var);margin-bottom:6px;">Sec 439 Severity Tier</div>
+            <div class="segmented">
+              <button type="button" class="${!p.isMisreporting ? 'selected' : ''}" data-set-bool="penalty.isMisreporting:false">Under-report (50%)</button>
+              <button type="button" class="${p.isMisreporting ? 'selected' : ''}" data-set-bool="penalty.isMisreporting:true">Misreport (200%)</button>
+            </div>
+          </div>
+          <div class="inset-divider"></div>
+          ${renderNumRow('penalty', 'expenseWithoutTds', 'Expense Without TDS (§ 35)', p.expenseWithoutTds)}
+          <div class="inset-divider"></div>
+          ${renderToggleRow('penalty', 'paidToNonResident', 'Payment to Non-Resident (100%)', 'Unchecked = 30% domestic disallowance u/s 35', p.paidToNonResident)}
+        </div>
+        <div class="card section-gap">
+          <button type="button" class="list-row" data-toggle-section="penalty.showSecondary">
+            <span style="font-weight:600;font-size:14px;">TDS Default & Cash Limits (§ 448/450/451)</span>
+            <span style="font-size:12px;color:var(--primary);">${p.showSecondary ? 'Hide' : 'Expand'}</span>
+          </button>
+          ${p.showSecondary ? `
+            <div class="inset-divider"></div>
+            ${renderNumRow('penalty', 'tdsDefaultAmount', 'TDS Non-Deduction (§ 448)', p.tdsDefaultAmount)}
+            <div class="inset-divider"></div>
+            ${renderNumRow('penalty', 'cashLoanSec185Amount', 'Cash Loan / Deposit (≥₹20k · § 450)', p.cashLoanSec185Amount)}
+            <div class="inset-divider"></div>
+            ${renderNumRow('penalty', 'cashReceiptSec186Amount', 'Cash Receipt (≥₹2L · § 451)', p.cashReceiptSec186Amount)}
+          ` : ''}
+        </div>
+      `;
+    }
+  } else {
+    const d = ts.dtaa;
+    const countryPills = DTAA_COUNTRIES.map((c) =>
+      `<button type="button" class="chip-btn ${d.isoCode === c.isoCode ? 'selected' : ''}" data-set-choice="dtaa.isoCode:${c.isoCode}">${c.isoCode} · ${c.countryName}</button>`
+    ).join('');
+    const naturePills = DTAA_PAYMENT_NATURES.map((n) =>
+      `<button type="button" class="chip-btn ${d.natureId === n.id ? 'selected' : ''}" data-set-choice="dtaa.natureId:${n.id}">${n.label}</button>`
+    ).join('');
+    inner = `
+      <div id="live-tool-result">${renderDtaaResultsHtml(d)}</div>
+      <div class="section-label">Treaty Country & Payment Nature</div>
+      <div class="h-scroll" style="margin-bottom:8px;">${countryPills}</div>
+      <div class="h-scroll" style="margin-bottom:12px;">${naturePills}</div>
+      <div class="card">
+        ${renderNumRow('dtaa', 'grossRemittance', 'Gross Remittance (INR)', d.grossRemittance)}
+        <div class="inset-divider"></div>
+        ${renderToggleRow('dtaa', 'hasTrcAndForm10F', 'Valid TRC & Form 10F Held', 'Mandatory u/s 159(6) for treaty rate relief', d.hasTrcAndForm10F)}
+      </div>
+    `;
+  }
+
+  return `
+    <div class="segmented" style="margin-bottom:14px;">${domainSeg}</div>
+    ${inner}
+  `;
+}
+
+function renderSalaryResultsHtml(s) {
+  const res = computeSalaryTax(s);
+  const newWins = res.newRegimeSavings >= 0;
+  const diffAbs = Math.abs(res.newRegimeSavings);
+  const betterLabel = diffAbs === 0 ? 'BOTH REGIMES EQUAL' : newWins ? 'NEW REGIME (§ 202) SAVES' : 'OLD REGIME SAVES';
+  const summary = `Salary Tax AY 2026-27 · Gross ${formatInr(res.newRegime.grossIncome)} · New ${formatInr(res.newRegime.totalTax)} vs Old ${formatInr(res.oldRegime.totalTax)}`;
+  return `
+    <div class="ticket">
+      <div class="ticket-eyebrow">${betterLabel}</div>
+      <div class="ticket-hero">${diffAbs === 0 ? formatInr(res.newRegime.totalTax) : formatInr(diffAbs)}</div>
+      <div class="ticket-sub">New Regime: ${formatInr(res.newRegime.totalTax)} · Old Regime: ${formatInr(res.oldRegime.totalTax)}</div>
+      <div class="ticket-actions">
+        <button type="button" class="ticket-btn" data-save-calc="Salary Regime Comparison|Salary Tax|${escapeHtml(summary)}">Save Run</button>
+        <button type="button" class="ticket-btn" data-print-report="1">${ICONS.print} Print / PDF</button>
+        <button type="button" class="ticket-btn" data-open-ref="act_2025:202">§ 202 →</button>
+        <button type="button" class="ticket-btn" data-open-ref="act_2025:156">§ 156 →</button>
+      </div>
+    </div>
+    <div class="card section-gap">
+      ${renderBreakdownRow('Gross Income (incl. Rule 15 perks)', formatInr(res.newRegime.grossIncome))}
+      <div class="inset-divider"></div>
+      ${renderBreakdownRow('New Taxable Income (Std ₹75k)', formatInr(res.newRegime.taxableIncome))}
+      <div class="inset-divider"></div>
+      ${renderBreakdownRow('Sec 156 Rebate / Marginal Relief', formatInr(res.newRegime.rebate + res.newRegime.marginalRelief))}
+      <div class="inset-divider"></div>
+      ${renderBreakdownRow('Old Regime HRA Exempt', formatInr(res.oldRegime.exemptHra))}
+      <div class="inset-divider"></div>
+      ${renderBreakdownRow('Old Taxable Income', formatInr(res.oldRegime.taxableIncome))}
+    </div>
+  `;
+}
+
+function renderCapGainsResultsHtml(c) {
+  const res = computeCapitalGains(c);
+  const gain = res.grandfatheringBenefitApplied ? res.gainWithIndexation : res.gainWithoutIndexation;
+  const summary = `Cap Gains (§ ${res.governingSection}) · Gain ${formatInr(gain)} · Tax ${formatInr(res.totalTax)}`;
+  return `
+    <div class="ticket">
+      <div class="ticket-eyebrow">${res.isLongTerm ? 'LTCG' : 'STCG'} · SECTION ${res.governingSection}</div>
+      <div class="ticket-hero">${formatInr(res.totalTax)}</div>
+      <div class="ticket-sub">Taxable Gain: ${formatInr(gain)} · 4% Cess: ${formatInr(res.cess)}</div>
+      <div style="font-size:12px;color:#AFDCEB;margin-top:6px;">${escapeHtml(res.advisoryNote)}</div>
+      <div class="ticket-actions">
+        <button type="button" class="ticket-btn" data-save-calc="Capital Gains § ${res.governingSection}|Capital Gains|${escapeHtml(summary)}">Save Run</button>
+        <button type="button" class="ticket-btn" data-print-report="1">${ICONS.print} Print / PDF</button>
+        <button type="button" class="ticket-btn" data-open-ref="act_2025:${res.governingSection}">§ ${res.governingSection} →</button>
+      </div>
+    </div>
+    <div class="card section-gap">
+      ${renderBreakdownRow('Net Sale Consideration', formatInr(res.netSaleConsideration))}
+      <div class="inset-divider"></div>
+      ${renderBreakdownRow('Gain Without Indexation', formatInr(res.gainWithoutIndexation))}
+      <div class="inset-divider"></div>
+      ${renderBreakdownRow('12.5% Base Tax', formatInr(res.taxAtFlatRate))}
+      ${res.taxWithIndexation20Pct !== null ? `<div class="inset-divider"></div>${renderBreakdownRow('20% Indexed Tax (§ 197(3))', formatInr(res.taxWithIndexation20Pct))}` : ''}
+    </div>
+  `;
+}
+
+function renderExemptionsResultsHtml(e) {
+  const res = computeCapGainsExemption(e);
+  const summary = `Cap Gains Rollover (§ ${res.primarySection}/85) · Exempt ${formatInr(res.totalExemptGain)} · Tax Saved ${formatInr(res.taxSaved)}`;
+  return `
+    <div class="ticket">
+      <div class="ticket-eyebrow">ROLLOVER TAX SAVED · SEC ${res.primarySection} + 85</div>
+      <div class="ticket-hero">${formatInr(res.taxSaved)}</div>
+      <div class="ticket-sub">Exempt Gain: ${formatInr(res.totalExemptGain)} · Taxable Residual: ${formatInr(res.residualTaxableGain)}</div>
+      <div class="alloc-bar">
+        <div class="alloc-seg-jade" style="width:${(res.houseRatio * 100).toFixed(1)}%"></div>
+        <div class="alloc-seg-brass" style="width:${(res.bondRatio * 100).toFixed(1)}%"></div>
+        <div class="alloc-seg-verm" style="width:${(res.taxableRatio * 100).toFixed(1)}%"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--ticket-muted);">
+        <span>House: ${formatInrShorthand(res.exemptHouseAmount)}</span>
+        <span>Bonds: ${formatInrShorthand(res.exemptBondsAmount)}</span>
+        <span>Taxable: ${formatInrShorthand(res.residualTaxableGain)}</span>
+      </div>
+      <div class="ticket-actions">
+        <button type="button" class="ticket-btn" data-save-calc="Cap Gains Exemption § ${res.primarySection}|Exemptions|${escapeHtml(summary)}">Save Run</button>
+        <button type="button" class="ticket-btn" data-print-report="1">${ICONS.print} Print / PDF</button>
+        <button type="button" class="ticket-btn" data-open-ref="act_2025:${res.primarySection}">§ ${res.primarySection} →</button>
+        <button type="button" class="ticket-btn" data-open-ref="act_2025:85">§ 85 →</button>
+      </div>
+    </div>
+    <div class="card section-gap">
+      ${renderBreakdownRow('Tax Before Exemptions', formatInr(res.taxBeforeExemption))}
+      <div class="inset-divider"></div>
+      ${renderBreakdownRow('Tax After Rollover', formatInr(res.taxAfterExemption), true)}
+      <div class="inset-divider"></div>
+      <div style="padding:12px 16px;font-size:12.5px;color:var(--on-surface-var);">${escapeHtml(res.advisoryNote)}</div>
+    </div>
+  `;
+}
+
+function renderAdvTaxResultsHtml(a) {
+  const res = computeAdvanceTax(a);
+  const totalIntFee = res.totalInterest425 + res.interest423 + res.interest424 + res.lateReturnFee428 + res.auditDelayFee428c;
+  const rowsHtml = res.quarterRows.map((r) => `
+    <div class="inset-divider"></div>
+    ${renderBreakdownRow(`${r.quarterLabel} · ${r.dueDate} (${r.cumulativePct}%)`, `Target ${formatInr(r.targetCumulativeAmount)} · §425: ${formatInr(r.interest425)}`)}
+  `).join('');
+  return `
+    <div class="ticket">
+      <div class="ticket-eyebrow">ADVANCE TAX · § 408 / 425 / 428</div>
+      <div class="ticket-hero">${formatInr(totalIntFee)}</div>
+      <div class="ticket-sub">Net Advance Tax: ${formatInr(res.netAdvanceTaxPayable)} · § 425 Int: ${formatInr(res.totalInterest425)}</div>
+      <div class="ticket-actions">
+        <button type="button" class="ticket-btn" data-save-calc="Advance Tax & Interest|Advance Tax|Net ${formatInr(res.netAdvanceTaxPayable)} · Interest/Fee ${formatInr(totalIntFee)}">Save Run</button>
+        <button type="button" class="ticket-btn" data-open-ref="act_2025:408">§ 408 →</button>
+        <button type="button" class="ticket-btn" data-open-ref="act_2025:425">§ 425 →</button>
+      </div>
+    </div>
+    <div class="card section-gap">
+      ${renderBreakdownRow('Interest u/s 423 (Late Return) + 424', formatInr(res.interest423 + res.interest424))}
+      <div class="inset-divider"></div>
+      ${renderBreakdownRow('Fees u/s 428 / 428(c)', formatInr(res.lateReturnFee428 + res.auditDelayFee428c))}
+      ${rowsHtml}
+    </div>
+  `;
+}
+
+function renderPenaltyResultsHtml(p) {
+  const res = evaluatePenaltyMatrix(p);
+  const summary = `Penalty Exposure §439/448/450/451: ${formatInr(res.totalExposure)} + §35 disallowance ${formatInr(res.tdsDisallowance35)}`;
+  return `
+    <div class="ticket">
+      <div class="ticket-eyebrow">PENALTY EXPOSURE · ${p.isMisreporting ? 'MISREPORTING 200%' : 'UNDER-REPORTING 50%'} (§ 439)</div>
+      <div class="ticket-hero">${formatInr(res.totalExposure)}</div>
+      <div class="ticket-sub">Plus ${formatInr(res.tdsDisallowance35)} Income Disallowance u/s 35 · § 439: ${formatInr(res.activePenalty439)}</div>
+      <div class="ticket-actions">
+        <button type="button" class="ticket-btn" data-save-calc="Penalty & Disallowance Matrix|Penalties|${escapeHtml(summary)}">Save Run</button>
+        <button type="button" class="ticket-btn" data-open-ref="act_2025:439">§ 439 →</button>
+        <button type="button" class="ticket-btn" data-open-ref="act_2025:35">§ 35 →</button>
+        <button type="button" class="ticket-btn" data-open-ref="act_2025:448">§ 448 →</button>
+      </div>
+    </div>
+    <div class="card section-gap">
+      ${renderBreakdownRow('Under-reporting Penalty (50% u/s 439)', formatInr(res.underReportingPenalty439))}
+      <div class="inset-divider"></div>
+      ${renderBreakdownRow('Misreporting Penalty (200% u/s 439)', formatInr(res.misreportingPenalty439))}
+      <div class="inset-divider"></div>
+      ${renderBreakdownRow('Expense Disallowance (§ 35)', formatInr(res.tdsDisallowance35))}
+      <div class="inset-divider"></div>
+      ${renderBreakdownRow('Cash Defaults (§ 450 + § 451)', formatInr(res.cashLoanPenalty450 + res.cashReceiptPenalty451))}
+    </div>
+  `;
+}
+
+function renderDtaaResultsHtml(d) {
+  const res = evaluateDtaa(d);
+  const summary = `${res.country.countryName} ${res.nature.label} · ${res.effectiveRatePct}% · Tax ${formatInr(res.treatyTax)} (Saved ${formatInr(res.taxSaved)})`;
+  return `
+    <div class="ticket">
+      <div class="ticket-eyebrow">${escapeHtml(res.country.countryName)} · ${escapeHtml(res.nature.label)} (${res.effectiveRatePct}%)</div>
+      <div class="ticket-hero">${formatInr(res.treatyTax)}</div>
+      <div class="ticket-sub">Domestic ${res.domesticRatePct}% (${formatInr(res.domesticTax)}) · Saved: ${formatInr(res.taxSaved)}</div>
+      <div style="font-size:12px;color:${d.hasTrcAndForm10F ? '#8CF0BF' : '#FFACA0'};margin-top:6px;">${escapeHtml(res.documentationChecklist)}</div>
+      <div class="ticket-actions">
+        <button type="button" class="ticket-btn" data-save-calc="DTAA ${res.country.isoCode} ${res.nature.label}|DTAA|${escapeHtml(summary)}">Save Run</button>
+        <button type="button" class="ticket-btn" data-open-ref="act_2025:159">§ 159(6) →</button>
+        <button type="button" class="ticket-btn" data-open-ref="act_2025:207">§ 207 →</button>
+        <button type="button" class="ticket-btn" data-open-ref="act_2025:393">§ 393 →</button>
+      </div>
+    </div>
+    <div class="card section-gap">
+      <div style="padding:12px 16px;font-size:13px;color:var(--on-surface-var);">
+        <strong>Treaty Note:</strong> ${escapeHtml(res.country.complianceNote)}
+      </div>
+    </div>
+  `;
+}
+
+function renderWizardsTab(ts) {
+  const pills = WIZARD_MODES.map((m, idx) =>
+    `<button type="button" class="chip-btn ${ts.wizardIdx === idx ? 'selected' : ''}" data-wizard-idx="${idx}">${m}</button>`
+  ).join('');
+
+  let inner = '';
+  if (ts.wizardIdx === 0) {
+    const w = ts.auditWiz;
+    inner = `
+      <div id="live-tool-result">${renderAuditWizardResultHtml(w)}</div>
+      <div class="card section-gap">
+        ${renderToggleRow('auditWiz', 'isProfession', 'Specified Profession', 'Doctor, CA, Lawyer, Architect, Engineer', w.isProfession)}
+        <div class="inset-divider"></div>
+        ${renderNumRow('auditWiz', 'turnoverOrReceipts', w.isProfession ? 'Gross Professional Receipts' : 'Total Business Turnover', w.turnoverOrReceipts)}
+        ${!w.isProfession ? `
+          <div class="inset-divider"></div>
+          ${renderNumRow('auditWiz', 'cashReceiptsPct', 'Cash Receipts %', w.cashReceiptsPct, { unit: '%', showShorthand: false, max: 100 })}
+          <div class="inset-divider"></div>
+          ${renderNumRow('auditWiz', 'cashPaymentsPct', 'Cash Payments %', w.cashPaymentsPct, { unit: '%', showShorthand: false, max: 100 })}
+        ` : ''}
+        <div class="inset-divider"></div>
+        ${renderToggleRow('auditWiz', 'optedOutPresumptiveLockIn', 'Opted out of Sec 58 within 5 yrs', 'Triggers audit if income > basic exemption', w.optedOutPresumptiveLockIn)}
+      </div>
+    `;
+  } else if (ts.wizardIdx === 1) {
+    const w = ts.resWiz;
+    inner = `
+      <div id="live-tool-result">${renderResidencyWizardResultHtml(w)}</div>
+      <div class="card section-gap">
+        ${renderNumRow('resWiz', 'daysCurrentYear', 'Days in India (Current Tax Year)', w.daysCurrentYear, { unit: 'days', showShorthand: false, max: 366 })}
+        <div class="inset-divider"></div>
+        ${renderNumRow('resWiz', 'daysPrev4Years', 'Days in India (Prev 4 Years)', w.daysPrev4Years, { unit: 'days', showShorthand: false, max: 1461 })}
+        <div class="inset-divider"></div>
+        ${renderNumRow('resWiz', 'daysPrev7Years', 'Days in India (Prev 7 Years)', w.daysPrev7Years, { unit: 'days', showShorthand: false, max: 2557 })}
+        <div class="inset-divider"></div>
+        ${renderNumRow('resWiz', 'yearsResidentInPrev10', 'Years Resident (out of Prev 10)', w.yearsResidentInPrev10, { unit: 'yrs', showShorthand: false, max: 10 })}
+        <div class="inset-divider"></div>
+        ${renderToggleRow('resWiz', 'indianCitizenVisitingOrCrew', 'Visiting Indian Citizen / PIO / Crew', 'Applies 182 / 120-day relaxed rule', w.indianCitizenVisitingOrCrew)}
+        <div class="inset-divider"></div>
+        ${renderToggleRow('resWiz', 'indianIncomeAbove15Lakh', 'Indian-sourced Income > ₹15L', 'Triggers 120-day / Deemed Resident rules', w.indianIncomeAbove15Lakh)}
+        <div class="inset-divider"></div>
+        ${renderToggleRow('resWiz', 'notTaxResidentAnywhereElse', 'Not liable to tax in any other country', 'Sec 6(5) Deemed Resident test', w.notTaxResidentAnywhereElse)}
+      </div>
+    `;
+  } else if (ts.wizardIdx === 2) {
+    const w = ts.itrWiz;
+    const entities = [
+      ['INDIVIDUAL_HUF', 'Individual / HUF'],
+      ['FIRM_LLP', 'Firm / LLP / AOP'],
+      ['COMPANY', 'Company'],
+      ['TRUST_CHARITABLE', 'Charitable Trust']
+    ].map(([id, label]) =>
+      `<button type="button" class="chip-btn ${w.entity === id ? 'selected' : ''}" data-set-choice="itrWiz.entity:${id}">${label}</button>`
+    ).join('');
+    inner = `
+      <div id="live-tool-result">${renderItrWizardResultHtml(w)}</div>
+      <div class="section-label">Assessee Profile</div>
+      <div class="h-scroll" style="margin-bottom:10px;">${entities}</div>
+      <div class="card">
+        ${renderToggleRow('itrWiz', 'hasBusinessOrProfession', 'Has Business or Profession Income', 'Proprietor, freelancer or partner', w.hasBusinessOrProfession)}
+        <div class="inset-divider"></div>
+        ${renderToggleRow('itrWiz', 'usesPresumptiveSec58', 'Presumptive Scheme (Sec 58 / 44AD-ADA)', 'Opting for 6%/8%/50% deemed income', w.usesPresumptiveSec58)}
+        <div class="inset-divider"></div>
+        ${renderToggleRow('itrWiz', 'incomeAbove50Lakh', 'Total Income > ₹50 Lakh', 'Disqualifies ITR-1 & ITR-4', w.incomeAbove50Lakh)}
+        <div class="inset-divider"></div>
+        ${renderToggleRow('itrWiz', 'hasCapitalGainsOrMultipleHp', 'Capital Gains or >1 House Property', 'Requires ITR-2 / ITR-3', w.hasCapitalGainsOrMultipleHp)}
+        <div class="inset-divider"></div>
+        ${renderToggleRow('itrWiz', 'hasForeignAssetsOrDirectorOrUnlisted', 'Foreign Assets / Director / Unlisted Shares', 'Disqualifies ITR-1 & ITR-4', w.hasForeignAssetsOrDirectorOrUnlisted)}
+      </div>
+    `;
+  } else if (ts.wizardIdx === 3) {
+    const w = ts.presWiz;
+    inner = `
+      <div id="live-tool-result">${renderPresumptiveWizardResultHtml(w)}</div>
+      <div class="card section-gap">
+        ${renderToggleRow('presWiz', 'isProfession', 'Specified Profession (50% rate)', 'Off = Business (6% digital / 8% cash)', w.isProfession)}
+        <div class="inset-divider"></div>
+        ${renderNumRow('presWiz', 'turnover', 'Gross Turnover / Receipts', w.turnover)}
+        <div class="inset-divider"></div>
+        ${renderNumRow('presWiz', 'digitalReceiptPct', 'Digital Receipts %', w.digitalReceiptPct, { unit: '%', showShorthand: false, max: 100 })}
+        <div class="inset-divider"></div>
+        ${renderNumRow('presWiz', 'actualExpenses', 'Actual Deductible Expenses', w.actualExpenses)}
+      </div>
+    `;
+  } else if (ts.wizardIdx === 4) {
+    const w = ts.limWiz;
+    const actionChips = STATUTORY_ACTIONS.map((a) =>
+      `<button type="button" class="chip-btn ${w.actionId === a.id ? 'selected' : ''}" data-set-choice="limWiz.actionId:${a.id}">${a.label}</button>`
+    ).join('');
+    const action = STATUTORY_ACTIONS.find((a) => a.id === w.actionId) || STATUTORY_ACTIONS[0];
+    inner = `
+      <div id="live-tool-result">${renderLimitationResultHtml(w)}</div>
+      <div class="section-label">Statutory Proceeding</div>
+      <div class="h-scroll" style="margin-bottom:10px;">${actionChips}</div>
+      <div class="card">
+        <div class="num-row">
+          <span style="font-size:14.5px;font-weight:500;">${escapeHtml(action.baseHint)}</span>
+          <input type="date" id="lim-date-input" value="${escapeHtml(w.referenceIsoDate)}"
+                 style="padding:7px 10px;border-radius:10px;border:1px solid var(--outline);background:var(--surface-var);font-size:14px;" />
+        </div>
+        ${(w.actionId === 'REOPENING_NOTICE' || w.actionId === 'SHOW_CAUSE_281') ? `
+          <div class="inset-divider"></div>
+          ${renderToggleRow('limWiz', 'escapedIncomeAbove50L', 'Escaped Income ≥ ₹50 Lakh', 'Extends limit to 6y+3m (u/s 282)', w.escapedIncomeAbove50L)}
+        ` : ''}
+      </div>
+    `;
+  } else {
+    const nw = ts.noticeWiz;
+    const pack = NOTICE_PACKS.find((p) => p.id === nw.selectedPackId) || NOTICE_PACKS[0];
+    const packChips = NOTICE_PACKS.map((p) =>
+      `<button type="button" class="chip-btn ${nw.selectedPackId === p.id ? 'selected' : ''}" data-set-choice="noticeWiz.selectedPackId:${p.id}">${escapeHtml(p.label)}</button>`
+    ).join('');
+    const checkedMap = nw.checked[pack.id] || {};
+    const doneCount = pack.items.filter((_, idx) => !!checkedMap[idx]).length;
+    const itemRows = pack.items.map((item, idx) => {
+      const done = !!checkedMap[idx];
+      return `
+        ${idx > 0 ? '<div class="inset-divider"></div>' : ''}
+        <label class="list-row" style="cursor:pointer;">
+          <span style="flex:1;font-size:14px;${done ? 'text-decoration:line-through;color:var(--on-surface-var);' : ''}">${escapeHtml(item)}</span>
+          <input type="checkbox" data-notice-check="${pack.id}:${idx}" ${done ? 'checked' : ''} style="width:19px;height:19px;accent-color:var(--jade);" />
+        </label>
+      `;
+    }).join('');
+    inner = `
+      <div class="h-scroll" style="margin-bottom:12px;">${packChips}</div>
+      <div class="ticket">
+        <div class="ticket-eyebrow">SEC ${pack.sectionRef} · LEGACY ${pack.legacyRef}</div>
+        <div class="ticket-hero">${doneCount} / ${pack.items.length} Ready</div>
+        <div class="ticket-sub">${escapeHtml(pack.filingForm)}</div>
+        <div style="font-size:12px;color:#AFDCEB;margin-top:6px;">${escapeHtml(pack.responseRule)}</div>
+        <div class="ticket-actions">
+          <button type="button" class="ticket-btn" data-open-ref="act_2025:${pack.sectionRef}">Read § ${pack.sectionRef} →</button>
+          <button type="button" class="ticket-btn" data-print-report="1">${ICONS.print} Print Checklist</button>
+        </div>
+      </div>
+      <div class="section-label">Required Evidentiary Pack</div>
+      <div class="card">${itemRows}</div>
+    `;
+  }
+
+  return `
+    <div class="h-scroll" style="margin-bottom:12px;">${pills}</div>
+    ${inner}
+  `;
+}
+
+function renderAuditWizardResultHtml(w) {
+  const res = evaluateAuditApplicability(w);
+  return `
+    <div class="ticket">
+      <div class="ticket-eyebrow">${res.citedClause} · ${res.applicableThresholdLabel}</div>
+      <div class="ticket-hero" style="color:${res.auditRequired ? '#FFACA0' : '#8CF0BF'};">${res.auditRequired ? 'TAX AUDIT REQUIRED' : 'AUDIT NOT MANDATORY'}</div>
+      <div class="ticket-sub">${escapeHtml(res.reason)}</div>
+      ${res.auditRequired ? `<div style="font-size:12px;color:#E2C178;margin-top:6px;">${escapeHtml(res.delayFeeRisk)}</div>` : ''}
+      <div class="ticket-actions">
+        <button type="button" class="ticket-btn" data-open-ref="act_2025:63">Read § 63 →</button>
+        <button type="button" class="ticket-btn" data-open-ref="rules_2026:Rule 47">Rule 47 →</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderResidencyWizardResultHtml(w) {
+  const res = evaluateResidency(w);
+  return `
+    <div class="ticket">
+      <div class="ticket-eyebrow">${res.citedClause}</div>
+      <div class="ticket-hero">${res.code}</div>
+      <div class="ticket-sub">${escapeHtml(res.title)} · ${escapeHtml(res.rationale)}</div>
+      <div style="font-size:12px;color:#AFDCEB;margin-top:6px;">${escapeHtml(res.scopeSummary)}</div>
+      <div class="ticket-actions">
+        <button type="button" class="ticket-btn" data-open-ref="act_2025:6">Read § 6 →</button>
+        <button type="button" class="ticket-btn" data-open-ref="act_2025:5">Read § 5 →</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderItrWizardResultHtml(w) {
+  const res = recommendItrForm(w);
+  return `
+    <div class="ticket">
+      <div class="ticket-eyebrow">RECOMMENDED RETURN</div>
+      <div class="ticket-hero">${escapeHtml(res.formName)}</div>
+      <div class="ticket-sub">${escapeHtml(res.explanation)}</div>
+      ${res.warnings.length ? `<div style="font-size:12px;color:#E2C178;margin-top:6px;">${escapeHtml(res.warnings.join(' '))}</div>` : ''}
+      <div class="ticket-actions">
+        <button type="button" class="ticket-btn" data-open-ref="act_2025:263">Read § 263 →</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderPresumptiveWizardResultHtml(w) {
+  const res = evaluatePresumptive(w);
+  return `
+    <div class="ticket">
+      <div class="ticket-eyebrow">SEC 58 · LIMIT ${escapeHtml(res.maxThresholdLabel)}</div>
+      <div class="ticket-hero">${res.eligible ? formatInr(res.presumptiveProfit) : 'INELIGIBLE'}</div>
+      <div class="ticket-sub">Presumptive Profit: ${formatInr(res.presumptiveProfit)} vs Actual: ${formatInr(res.actualProfit)}</div>
+      <div style="font-size:12px;color:#AFDCEB;margin-top:6px;">${escapeHtml(res.recommendation)}</div>
+      <div class="ticket-actions">
+        <button type="button" class="ticket-btn" data-open-ref="act_2025:58">Read § 58 →</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderLimitationResultHtml(w) {
+  const res = computeLimitationDate(w);
+  return `
+    <div class="ticket">
+      <div class="ticket-eyebrow">STATUTORY DUE DATE · SEC ${res.sectionRef}</div>
+      <div class="ticket-hero">${escapeHtml(res.dueDateFormatted)}</div>
+      <div class="ticket-sub" style="color:${res.daysRemaining < 0 ? '#FFACA0' : '#8CF0BF'};font-weight:700;">${escapeHtml(res.summary)}</div>
+      <div style="font-size:12px;color:#AFDCEB;margin-top:6px;">${escapeHtml(res.extraDetail)}</div>
+      <div class="ticket-actions">
+        <button type="button" class="ticket-btn" data-open-ref="act_2025:${res.sectionRef}">Read § ${res.sectionRef} →</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderTaxRatesTab() {
+  const cards = [
+    {
+      title: 'New Tax Regime (AY 2026-27)',
+      sub: 'Section 202 (Act 2025) · Section 115BAC(1A) (Act 1961)',
+      rows: [
+        ['Up to ₹4,00,000', 'Nil'], ['₹4,00,001 – ₹8,00,000', '5%'], ['₹8,00,001 – ₹12,00,000', '10%'],
+        ['₹12,00,001 – ₹16,00,000', '15%'], ['₹16,00,001 – ₹20,00,000', '20%'],
+        ['₹20,00,001 – ₹24,00,000', '25%'], ['Above ₹24,00,000', '30%']
+      ],
+      foot: 'Rebate u/s 156: up to ₹60,000 for resident individuals ≤ ₹12,00,000 (+ marginal relief). 4% Cess.',
+      ref: 'act_2025:202',
+      refLabel: 'Read Sec 202 →'
+    },
+    {
+      title: 'Old / Optional Tax Regime',
+      sub: 'Individuals, HUF, AOP, BOI',
+      rows: [
+        ['Up to ₹2,50,000 (₹3L Sr / ₹5L Super Sr)', 'Nil'],
+        ['₹2,50,001 – ₹5,00,000', '5%'],
+        ['₹5,00,001 – ₹10,00,000', '20%'],
+        ['Above ₹10,00,000', '30%']
+      ],
+      foot: 'Rebate up to ₹12,500 if total income ≤ ₹5,00,000. Chapter VIII deductions available.',
+      ref: 'act_2025:156',
+      refLabel: 'Read Sec 156 →'
+    },
+    {
+      title: 'Corporates, LLPs, MAT & Capital Gains',
+      sub: 'Tax Year 2026-27 (Act 2025)',
+      rows: [
+        ['Domestic Co. (s. 200 / 115BAA)', '22%'], ['New Manufacturing Co. (s. 201 / 115BAB)', '15%'],
+        ['Domestic Co. (Turnover ≤ ₹400 Cr / Others)', '25% / 30%'], ['MAT Rate (TY 2026-27 vs FY 2025-26)', '14% vs 15%'],
+        ['Partnership Firm / LLP', '30%'], ['Foreign Company', '35%'],
+        ['STCG Listed Equity (s. 196 / 111A)', '20%'], ['LTCG Listed Equity > ₹1.25L (s. 198 / 112A)', '12.5%']
+      ],
+      foot: 'Plus applicable surcharge and 4% Health & Education Cess.',
+      ref: 'act_2025:206',
+      refLabel: 'Read Sec 206 →'
+    }
+  ];
+
+  return cards.map((c) => `
+    <div class="section-label">${escapeHtml(c.title)}</div>
+    <div class="card">
+      <div style="padding:12px 16px 4px;font-size:12px;color:var(--on-surface-var);">${escapeHtml(c.sub)}</div>
+      ${c.rows.map(([l, r], idx) => `
+        ${idx > 0 ? '<div class="inset-divider"></div>' : ''}
+        <div class="list-row" style="cursor:default;padding:10px 16px;">
+          <span style="font-size:14px;">${escapeHtml(l)}</span>
+          <span class="tnum" style="font-weight:700;color:var(--primary);">${escapeHtml(r)}</span>
+        </div>
+      `).join('')}
+      <div class="inset-divider"></div>
+      <div style="padding:12px 16px;">
+        <div style="font-size:12px;color:var(--on-surface-var);margin-bottom:6px;">${escapeHtml(c.foot)}</div>
+        <button type="button" data-open-ref="${c.ref}" style="border:none;background:none;padding:0;color:var(--primary);font-size:13px;font-weight:700;cursor:pointer;">${escapeHtml(c.refLabel)}</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderCalendarTab(db, ts) {
+  let items = db.getTaxCalendar(ts.calCategory);
+  if (ts.calEntity !== 'All') {
+    items = items.filter((ev) => {
+      const blob = `${ev.title} ${ev.description} ${ev.category}`.toLowerCase();
+      if (ts.calEntity === 'Salaried') return /non-audit|individual|itr|advance tax/.test(blob);
+      if (ts.calEntity === 'Company') return /company|corporate|transfer pricing|audit/.test(blob);
+      if (ts.calEntity === 'Audit Case') return /audit|3cb|3cd|3ce/.test(blob);
+      if (ts.calEntity === 'Deductor') return /tds|tcs|challan|24q|26q|form 16/.test(blob);
+      return true;
+    });
+  }
+
+  return `
+    <div class="h-scroll" style="margin-bottom:6px;">
+      ${CAL_CATEGORIES.map((c) => `<button type="button" class="chip-btn ${ts.calCategory === c ? 'selected' : ''}" data-cal-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}
+    </div>
+    <div class="h-scroll" style="margin-bottom:12px;">
+      ${CAL_ENTITIES.map((e) => `<button type="button" class="chip-btn ${ts.calEntity === e ? 'selected' : ''}" data-cal-ent="${escapeHtml(e)}">${escapeHtml(e)}</button>`).join('')}
+    </div>
+    <div class="section-label">${items.length} statutory deadlines</div>
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      ${items.map((ev) => `
+        <div class="card" style="padding:14px 16px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span class="pill-badge" style="color:var(--primary);background:var(--primary-container);border:none;">${escapeHtml(ev.dueDate)}</span>
+            <span style="font-size:11.5px;color:var(--on-surface-var);">${escapeHtml(ev.category)}</span>
+          </div>
+          <div style="font-weight:700;font-size:15px;margin-top:8px;">${escapeHtml(ev.title)}</div>
+          <div style="font-size:13px;color:var(--on-surface-var);margin-top:3px;">${escapeHtml(ev.description)}</div>
+          ${ev.sectionRef ? `
+            <button type="button" data-open-ref="act_2025:${escapeHtml(ev.sectionRef.replace(/[^\dA-Za-z\-]/g, ''))}"
+                    style="margin-top:8px;border:none;background:none;padding:0;color:var(--primary);font-size:12.5px;font-weight:700;cursor:pointer;">
+              § ${escapeHtml(ev.sectionRef)} →
+            </button>
+          ` : ''}
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+function renderFormsTab(db, ts) {
+  const forms = db.getTaxForms(ts.formsQuery, ts.formsCategory);
+  return `
+    <div class="search-input-wrap" style="margin-bottom:10px;">
+      <span>${ICONS.search}</span>
+      <input type="search" class="search-input" id="forms-query-input" value="${escapeHtml(ts.formsQuery)}"
+             placeholder="Search Form 3CD, 10F, 16, 26AS…" />
+    </div>
+    <div class="h-scroll" style="margin-bottom:10px;">
+      ${FORM_CATEGORIES.map((c) => `<button type="button" class="chip-btn ${ts.formsCategory === c ? 'selected' : ''}" data-form-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}
+    </div>
+    <div class="section-label">${forms.length} statutory forms</div>
+    <div class="card" id="forms-list">
+      ${forms.map((f, idx) => `
+        ${idx > 0 ? '<div class="inset-divider"></div>' : ''}
+        <div class="list-row" style="cursor:${f.ruleId ? 'pointer' : 'default'};" ${f.ruleId ? `data-open-section="${f.ruleId}"` : ''}>
+          <div style="flex:1;">
+            <div style="font-weight:700;font-size:14.5px;color:var(--primary);">${escapeHtml(f.formNumber)}</div>
+            <div style="font-size:13.5px;margin-top:2px;">${escapeHtml(f.title)}</div>
+            <div style="font-size:11.5px;color:var(--on-surface-var);margin-top:3px;">${escapeHtml(f.sectionRef)}${f.ruleRef ? ` · ${escapeHtml(f.ruleRef)}` : ''}</div>
+          </div>
+          ${f.ruleId ? `<span>${ICONS.next}</span>` : ''}
+        </div>
+      `).join('')}
+    </div>
+  `;
+}

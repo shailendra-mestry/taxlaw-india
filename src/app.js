@@ -1,0 +1,1494 @@
+import { openBrowserDatabase } from './db.js';
+import { computeWordDiff, formatInrShorthand } from './engines.js';
+import { ICONS } from './icons.js';
+import {
+  escapeHtml,
+  extractSectionAnchors,
+  findBlockIndexForClause,
+  formatBodyForPlainExport,
+  parseBodyBlocks,
+  renderAnnotatedProseHtml
+} from './parser.js';
+import { userStore } from './storage.js';
+import { buildLiveTicketAndResults, createInitialToolsState, renderToolsScreen } from './tools_ui.js';
+
+const THEME_META_COLOR = {
+  LIGHT: '#F6F3EC',
+  WHITE: '#F8F9FA',
+  SEPIA: '#F3EBDA',
+  DARK: '#0B0C0E',
+  VANTA: '#000000'
+};
+
+const QUICK_TOPICS = [
+  { label: '§ 202 · New Regime', docId: 'act_2025', ref: '202' },
+  { label: '§ 393 · TDS Table', docId: 'act_2025', ref: '393' },
+  { label: '§ 2 · Definitions', docId: 'act_2025', ref: '2' },
+  { label: '§ 156 · Rebate', docId: 'act_2025', ref: '156' },
+  { label: 'Schedule I', docId: 'act_2025', ref: 'Schedule I' },
+  { label: 'Rule 15 · Perks', docId: 'rules_2026', ref: 'Rule 15' }
+];
+
+const ACT_RULE_PRESETS = [
+  { label: '§ 17 ↔ Rule 15 · Perquisites', actSec: '17', ruleNum: '15' },
+  { label: '§ 19 ↔ Rule 20 · VRS', actSec: '19', ruleNum: '20' },
+  { label: '§ 63 ↔ Rule 47 · Tax Audit', actSec: '63', ruleNum: '47' },
+  { label: '§ 358 ↔ Rule 191 · Appeals', actSec: '358', ruleNum: '191' },
+  { label: '§ 393 ↔ Rule 209 · TDS Cert', actSec: '393', ruleNum: '209' }
+];
+
+const state = {
+  db: null,
+  tab: 'home', // home | browse | search | tools | saved
+  readerStack: [], // [sectionId]
+  readerBadges: {}, // { [id]: badge }
+  activeSection: null,
+  pendingScrollClause: null,
+  selectedBlockIdx: null,
+  showFindBar: false,
+  readerFindQuery: '',
+  activeDef: null,
+  showNoteModal: false,
+  showSettingsModal: false,
+
+  compareOpen: false,
+  compareMode: 0, // 0 Split | 1 Redline | 2 Act<->Rule
+  compareLeft: null,
+  compareRight: null,
+  compareHighlightShifts: true,
+  comparePresetIdx: 0,
+  comparePickerSide: null, // 'left' | 'right' | null
+
+  browseDocId: 'act_2025',
+  expandedChapterId: null,
+
+  searchQuery: '',
+  searchFilter: 'all',
+
+  savedTab: 0, // 0 Bookmarks | 1 Notes | 2 Highlights | 3 Calculations
+  tools: createInitialToolsState(),
+
+  offlineCached: false,
+  showIosInstallHint: false
+};
+
+const appEl = document.getElementById('app');
+const toastEl = document.getElementById('toast');
+let toastTimer = null;
+
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+}
+
+function applyThemeAndFontSettings() {
+  const s = userStore.getSettings();
+  document.documentElement.setAttribute('data-theme', s.theme || 'LIGHT');
+  document.documentElement.style.setProperty('--reader-font-size', `${s.fontSize || 16}px`);
+  const meta = document.getElementById('meta-theme-color');
+  if (meta) meta.setAttribute('content', THEME_META_COLOR[s.theme] || '#F6F3EC');
+}
+
+function shortBadgeFor(sec) {
+  if (!sec) return '§';
+  if (sec.itemType === 'schedule') return sec.number;
+  if (sec.itemType === 'rule') return `R.${sec.number}`;
+  return `§ ${sec.number}`;
+}
+
+function openSection(sectionId, { pushToStack = true, scrollToClause = null } = {}) {
+  const sec = state.db.getSectionById(sectionId);
+  if (!sec) {
+    showToast('Provision not found in offline corpus');
+    return;
+  }
+  state.compareOpen = false;
+  state.activeSection = sec;
+  state.pendingScrollClause = scrollToClause;
+  state.selectedBlockIdx = null;
+  state.activeDef = null;
+  state.showFindBar = false;
+  state.readerFindQuery = '';
+  state.readerBadges[sec.id] = shortBadgeFor(sec);
+
+  if (pushToStack) {
+    if (state.readerStack[state.readerStack.length - 1] !== sec.id) {
+      state.readerStack.push(sec.id);
+    }
+  } else if (state.readerStack.length) {
+    state.readerStack[state.readerStack.length - 1] = sec.id;
+  } else {
+    state.readerStack.push(sec.id);
+  }
+  userStore.recordHistory(sec.id);
+  render();
+
+  requestAnimationFrame(() => {
+    if (scrollToClause) {
+      const blocks = parseBodyBlocks(sec.body);
+      const idx = findBlockIndexForClause(blocks, scrollToClause);
+      if (idx >= 0) {
+        const el = document.querySelector(`[data-block-idx="${idx}"]`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+      }
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  });
+}
+
+function openReference(docId, refToken) {
+  const resolved = state.db.resolveReference(docId, refToken);
+  if (!resolved) {
+    showToast(`Reference "${refToken}" not found`);
+    return;
+  }
+  openSection(resolved.section.id, { pushToStack: true, scrollToClause: resolved.targetClause });
+}
+
+function goHome() {
+  state.compareOpen = false;
+  state.activeSection = null;
+  state.readerStack = [];
+  state.activeDef = null;
+  state.tab = 'home';
+  render();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+// ---------------- Renderers ----------------
+
+function renderHome() {
+  const db = state.db;
+  const docs = db.getDocuments();
+  const store = userStore.getState();
+  const recent = db.getSummariesByIds(store.history.slice(0, 6));
+
+  const iosBanner = state.showIosInstallHint ? `
+    <div class="ios-banner">
+      <div><strong>Install on iPhone / iPad:</strong> Tap Safari <strong>Share</strong> → <strong>Add to Home Screen</strong> to use 100% offline.</div>
+      <button type="button" class="icon-btn" style="width:30px;height:30px;border-radius:9px;" data-action="dismiss-ios-hint">${ICONS.close}</button>
+    </div>
+  ` : '';
+
+  const recentHtml = recent.length ? `
+    <div class="section-label">Recently Opened</div>
+    <div class="card">
+      ${recent.map((s, idx) => `
+        ${idx > 0 ? '<div class="inset-divider"></div>' : ''}
+        <button type="button" class="list-row" data-open-section="${s.id}">
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:11.5px;font-weight:700;color:var(--primary);">${escapeHtml(shortBadgeFor(s))}</div>
+            <div style="font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.title)}</div>
+          </div>
+          <span>${ICONS.next}</span>
+        </button>
+      `).join('')}
+    </div>
+  ` : '';
+
+  return `
+    <div class="shell">
+      ${iosBanner}
+      <div class="masthead">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <span class="eyebrow">FINANCE ACT 2026 · OFFLINE CORPUS</span>
+          <span class="pill-badge ${state.offlineCached ? 'jade' : ''}">
+            ${state.offlineCached ? ICONS.offline : ''} ${state.offlineCached ? 'Offline Ready' : 'SQLite Loaded'}
+          </span>
+        </div>
+        <div class="screen-title-row">
+          <h1 class="screen-title">TaxLaw</h1>
+          <div class="header-actions">
+            <button type="button" class="icon-btn" data-action="open-compare-home" title="Compare Acts & Rules">${ICONS.compare}</button>
+            <button type="button" class="icon-btn" data-action="open-settings" title="Display & Theme">${ICONS.settings}</button>
+          </div>
+        </div>
+        <button type="button" class="search-strip" data-nav="search">
+          <span style="color:var(--on-surface-var);">${ICONS.search}</span>
+          <span style="font-size:14.5px;color:var(--on-surface-var);">Search § 202, 2(92), Rule 15, or keywords</span>
+        </button>
+      </div>
+
+      <div class="section-label">Quick Reference</div>
+      <div class="h-scroll" style="margin-bottom:4px;">
+        ${QUICK_TOPICS.map((q) => `
+          <button type="button" class="chip-btn" data-open-ref="${q.docId}:${escapeHtml(q.ref)}">${escapeHtml(q.label)}</button>
+        `).join('')}
+      </div>
+
+      <div class="section-label">Statutory Corpus</div>
+      <div class="doc-grid">
+        ${docs.map((d) => `
+          <button type="button" class="doc-card" data-browse-doc="${escapeHtml(d.id)}">
+            <span class="doc-card-tag">${d.sectionCount} provisions · ${d.chapterCount} chapters</span>
+            <span class="doc-card-title">${escapeHtml(d.shortTitle)}</span>
+            <span class="doc-card-sub">${escapeHtml(d.title)}</span>
+          </button>
+        `).join('')}
+      </div>
+
+      <div class="section-label">Practitioner Workbench</div>
+      <div class="card">
+        <button type="button" class="list-row" data-jump-tool="1">
+          <div>
+            <div style="font-weight:700;font-size:15px;">Tax, Cap Gains, Penalty & DTAA Calculators</div>
+            <div style="font-size:12.5px;color:var(--on-surface-var);">Regimes (§ 202), Exemptions (§ 82/85/86), Penalties (§ 439/35), 10F</div>
+          </div>
+          <span>${ICONS.next}</span>
+        </button>
+        <div class="inset-divider"></div>
+        <button type="button" class="list-row" data-jump-tool="2">
+          <div>
+            <div style="font-weight:700;font-size:15px;">Wizards & Notice Reply Packs</div>
+            <div style="font-size:12.5px;color:var(--on-surface-var);">Audit § 63, Residency § 6, ITR Selector, Deadlines, Notice § 268/280/358</div>
+          </div>
+          <span>${ICONS.next}</span>
+        </button>
+        <div class="inset-divider"></div>
+        <button type="button" class="list-row" data-jump-tool="0">
+          <div>
+            <div style="font-weight:700;font-size:15px;">1961 ↔ 2025 Section Concordance</div>
+            <div style="font-size:12.5px;color:var(--on-surface-var);">Side-by-side legacy to new Income-tax Act mapping & Redline Diff</div>
+          </div>
+          <span>${ICONS.next}</span>
+        </button>
+      </div>
+
+      ${recentHtml}
+    </div>
+  `;
+}
+
+function renderBrowse() {
+  const db = state.db;
+  const docs = db.getDocuments();
+  const chapters = db.getChapters(state.browseDocId);
+  if (!state.expandedChapterId && chapters.length) {
+    state.expandedChapterId = chapters[0].id;
+  }
+
+  return `
+    <div class="shell">
+      <div class="masthead" style="margin-bottom:10px;">
+        <div class="screen-title-row">
+          <h1 class="screen-title">Library</h1>
+          <div class="header-actions">
+            <button type="button" class="icon-btn" data-action="go-home" title="Home">${ICONS.home}</button>
+            <button type="button" class="icon-btn" data-action="open-settings" title="Display & Theme">${ICONS.settings}</button>
+          </div>
+        </div>
+        <div class="h-scroll">
+          ${docs.map((d) => `
+            <button type="button" class="chip-btn ${state.browseDocId === d.id ? 'selected' : ''}" data-select-browse-doc="${escapeHtml(d.id)}">
+              ${escapeHtml(d.shortTitle)}
+            </button>
+          `).join('')}
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        ${chapters.map((ch) => {
+          const isOpen = state.expandedChapterId === ch.id;
+          const secs = isOpen ? db.getSectionsByChapter(ch.id) : [];
+          return `
+            <div class="card">
+              <button type="button" class="list-row" data-toggle-chapter="${ch.id}">
+                <div style="flex:1;min-width:0;">
+                  <div style="font-size:11px;font-weight:700;color:var(--secondary);letter-spacing:0.05em;">CHAPTER ${escapeHtml(ch.chapterNumber)} · ${escapeHtml(ch.sectionRange)}</div>
+                  <div style="font-size:15px;font-weight:700;margin-top:2px;">${escapeHtml(ch.title)}</div>
+                  <div style="font-size:12px;color:var(--on-surface-var);margin-top:2px;">${ch.sectionCount} provisions</div>
+                </div>
+                <span style="font-size:13px;font-weight:700;color:var(--primary);">${isOpen ? '−' : '+'}</span>
+              </button>
+              ${isOpen ? `
+                ${secs.map((s) => `
+                  <div class="inset-divider"></div>
+                  <button type="button" class="list-row" data-open-section="${s.id}">
+                    <div style="flex:1;min-width:0;">
+                      <span class="tnum" style="font-weight:700;color:var(--primary);margin-right:6px;">${escapeHtml(shortBadgeFor(s))}</span>
+                      <span style="font-size:14px;">${escapeHtml(s.title)}</span>
+                    </div>
+                    <span>${ICONS.next}</span>
+                  </button>
+                `).join('')}
+              ` : ''}
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderSearchResultsOnly() {
+  const q = state.searchQuery.trim();
+  const store = userStore.getState();
+  if (!q) {
+    const rec = store.recentSearches;
+    if (!rec.length) {
+      return `
+        <div class="card" style="padding:18px;text-align:center;color:var(--on-surface-var);font-size:13.5px;">
+          Search by section number (<code>202</code>, <code>2(22)</code>, <code>Rule 15</code>) or full-text FTS keywords across all 2,253 provisions.
+        </div>
+      `;
+    }
+    return `
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div class="section-label">Recent Searches</div>
+        <button type="button" data-action="clear-searches" style="border:none;background:none;color:var(--primary);font-size:12px;font-weight:600;cursor:pointer;">Clear</button>
+      </div>
+      <div class="h-scroll">
+        ${rec.map((r) => `<button type="button" class="chip-btn" data-use-recent-search="${escapeHtml(r)}">${escapeHtml(r)}</button>`).join('')}
+      </div>
+    `;
+  }
+
+  const hits = state.db.searchSections(q, state.searchFilter);
+  if (!hits.length) {
+    return `<div class="card" style="padding:18px;color:var(--on-surface-var);">No matching sections or rules for "${escapeHtml(q)}".</div>`;
+  }
+
+  return `
+    <div class="section-label">${hits.length} results</div>
+    <div class="card">
+      ${hits.map((r, idx) => `
+        ${idx > 0 ? '<div class="inset-divider"></div>' : ''}
+        <button type="button" class="list-row" data-open-search-hit="${r.id}:${escapeHtml(r.targetClause || '')}">
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:11.5px;font-weight:700;color:var(--primary);">
+              ${escapeHtml(r.docShortTitle)} · ${escapeHtml(shortBadgeFor(r))}${r.targetClause ? escapeHtml(r.targetClause) : ''}
+            </div>
+            <div style="font-size:14.5px;font-weight:700;margin-top:2px;">${escapeHtml(r.title)}</div>
+            <div style="font-size:12.5px;color:var(--on-surface-var);margin-top:3px;line-height:1.4;">${r.snippet}</div>
+          </div>
+          <span>${ICONS.next}</span>
+        </button>
+      `).join('')}
+    </div>
+  `;
+}
+
+function renderSearch() {
+  const filters = [
+    ['all', 'All Laws'],
+    ['act_2025', 'Act 2025'],
+    ['rules_2026', 'Rules 2026'],
+    ['act_1961', 'Act 1961'],
+    ['rules_1962', 'Rules 1962'],
+    ['schedules', 'Schedules']
+  ];
+  return `
+    <div class="shell">
+      <div class="masthead" style="margin-bottom:10px;">
+        <div class="screen-title-row">
+          <h1 class="screen-title">Search</h1>
+          <div class="header-actions">
+            <button type="button" class="icon-btn" data-action="go-home" title="Home">${ICONS.home}</button>
+            <button type="button" class="icon-btn" data-action="open-settings" title="Display & Theme">${ICONS.settings}</button>
+          </div>
+        </div>
+        <div class="search-input-wrap">
+          <span style="color:var(--on-surface-var);">${ICONS.search}</span>
+          <input type="search" id="global-search-input" class="search-input" value="${escapeHtml(state.searchQuery)}"
+                 placeholder="Section, Rule, e.g. 2(22) or capital asset…" autocomplete="off" />
+          ${state.searchQuery ? `<button type="button" id="clear-global-search" style="border:none;background:none;cursor:pointer;color:var(--on-surface-var);">${ICONS.close}</button>` : ''}
+        </div>
+        <div class="h-scroll">
+          ${filters.map(([id, label]) => `
+            <button type="button" class="chip-btn ${state.searchFilter === id ? 'selected' : ''}" data-search-filter="${id}">${label}</button>
+          `).join('')}
+        </div>
+      </div>
+      <div id="search-results-container">${renderSearchResultsOnly()}</div>
+    </div>
+  `;
+}
+
+function renderSaved() {
+  const db = state.db;
+  const store = userStore.getState();
+  const tabs = ['Bookmarks', 'Notes', 'Highlights', 'Calculations'];
+  let content = '';
+
+  if (state.savedTab === 0) {
+    const secs = db.getSummariesByIds(store.bookmarks);
+    content = secs.length ? `
+      <div class="card">
+        ${secs.map((s, idx) => `
+          ${idx > 0 ? '<div class="inset-divider"></div>' : ''}
+          <div class="list-row" style="cursor:default;">
+            <button type="button" data-open-section="${s.id}" style="flex:1;border:none;background:none;text-align:left;padding:0;cursor:pointer;">
+              <div style="font-size:11.5px;font-weight:700;color:var(--primary);">${escapeHtml(shortBadgeFor(s))}</div>
+              <div style="font-size:14.5px;font-weight:600;">${escapeHtml(s.title)}</div>
+            </button>
+            <button type="button" class="mini-action" data-toggle-bookmark="${s.id}">Remove</button>
+          </div>
+        `).join('')}
+      </div>
+    ` : `<div class="card" style="padding:20px;color:var(--on-surface-var);">No bookmarked sections yet. Tap the bookmark icon inside any provision.</div>`;
+  } else if (state.savedTab === 1) {
+    const entries = Object.entries(store.notes);
+    const secs = db.getSummariesByIds(entries.map(([id]) => Number(id)));
+    content = secs.length ? `
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        ${secs.map((s) => `
+          <div class="card" style="padding:14px 16px;">
+            <button type="button" data-open-section="${s.id}" style="border:none;background:none;padding:0;text-align:left;cursor:pointer;width:100%;">
+              <div style="font-size:11.5px;font-weight:700;color:var(--primary);">${escapeHtml(shortBadgeFor(s))} · ${escapeHtml(s.title)}</div>
+              <div style="font-size:13.5px;margin-top:6px;white-space:pre-wrap;">${escapeHtml(store.notes[String(s.id)]?.text || '')}</div>
+            </button>
+          </div>
+        `).join('')}
+      </div>
+    ` : `<div class="card" style="padding:20px;color:var(--on-surface-var);">No notes saved yet. Tap "Note" while reading any section.</div>`;
+  } else if (state.savedTab === 2) {
+    const entries = Object.entries(store.highlights);
+    const secs = new Map(db.getSummariesByIds(entries.map(([id]) => Number(id))).map((s) => [String(s.id), s]));
+    const flat = entries.flatMap(([id, list]) => list.map((h) => ({ sec: secs.get(id), id, h }))).filter((x) => x.sec);
+    content = flat.length ? `
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        ${flat.map(({ sec, h }) => `
+          <button type="button" class="card" style="padding:14px 16px;text-align:left;cursor:pointer;" data-open-section="${sec.id}">
+            <div style="font-size:11.5px;font-weight:700;color:var(--secondary);">${escapeHtml(shortBadgeFor(sec))} · ${escapeHtml(sec.title)}</div>
+            <div style="font-size:13.5px;margin-top:6px;background:color-mix(in srgb, #FDF2D0 70%, transparent);color:#141518;padding:6px 8px;border-radius:8px;">
+              ${escapeHtml(h.snippet.slice(0, 220))}${h.snippet.length > 220 ? '…' : ''}
+            </div>
+          </button>
+        `).join('')}
+      </div>
+    ` : `<div class="card" style="padding:20px;color:var(--on-surface-var);">Tap any paragraph in Reader to highlight or copy clauses.</div>`;
+  } else {
+    const calcs = store.savedCalculations;
+    content = calcs.length ? `
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        ${calcs.map((c) => `
+          <div class="card" style="padding:14px 16px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <span class="pill-badge" style="color:var(--primary);border:none;background:var(--primary-container);">${escapeHtml(c.toolType)}</span>
+              <button type="button" class="mini-action" data-delete-calc="${c.id}">Delete</button>
+            </div>
+            <div style="font-weight:700;font-size:15px;margin-top:8px;">${escapeHtml(c.title)}</div>
+            <div style="font-size:13px;color:var(--on-surface-var);margin-top:4px;">${escapeHtml(c.summaryText)}</div>
+          </div>
+        `).join('')}
+      </div>
+    ` : `<div class="card" style="padding:20px;color:var(--on-surface-var);">Tap "Save Run" on any Calculator result ticket to keep it offline.</div>`;
+  }
+
+  return `
+    <div class="shell">
+      <div class="masthead" style="margin-bottom:8px;">
+        <div class="screen-title-row">
+          <h1 class="screen-title">Saved</h1>
+          <div class="header-actions">
+            <button type="button" class="icon-btn" data-action="go-home" title="Home">${ICONS.home}</button>
+            <button type="button" class="icon-btn" data-action="open-settings" title="Display & Theme">${ICONS.settings}</button>
+          </div>
+        </div>
+        <div class="underline-tabs">
+          ${tabs.map((t, i) => `<button type="button" class="underline-tab ${state.savedTab === i ? 'selected' : ''}" data-saved-tab="${i}">${t}</button>`).join('')}
+        </div>
+      </div>
+      ${content}
+    </div>
+  `;
+}
+
+function renderLegalBlocksHtml(blocks, {
+  findQuery = '',
+  definedTerms = null,
+  highlightShifts = false,
+  highlightsSet = new Set(),
+  focusedClause = null,
+  selectedBlockIdx = null,
+  interactive = true
+} = {}) {
+  return blocks.map((blk, idx) => {
+    if (blk.type === 'json_table') {
+      return `
+        <div class="table-scroll" data-block-idx="${idx}">
+          <table class="legal-table">
+            <thead><tr>${blk.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>
+            <tbody>${blk.rows.map((r) => `<tr>${r.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`).join('')}</tbody>
+          </table>
+        </div>
+      `;
+    }
+    if (blk.type === 'plain_table') {
+      return `
+        <div class="card" style="padding:10px 12px;margin:10px 0;" data-block-idx="${idx}">
+          ${blk.lines.map((l, i) => `<div style="padding:4px 0;${i > 0 ? 'border-top:1px solid var(--outline);' : ''}">${escapeHtml(l)}</div>`).join('')}
+        </div>
+      `;
+    }
+
+    const isFocused = focusedClause && blk.clauseTag && blk.clauseTag.startsWith(focusedClause);
+    const isHighlighted = highlightsSet.has(blk.text);
+    const isSelected = interactive && selectedBlockIdx === idx;
+    const htmlBody = renderAnnotatedProseHtml(blk.bodyText, {
+      findQuery,
+      definedTerms,
+      highlightShifts,
+      enableLinks: interactive
+    });
+
+    const leadBadge = blk.subsectionLead
+      ? `<div class="subsection-lead-badge">Sub-section ${escapeHtml(blk.subsectionLead)}</div>`
+      : '';
+
+    const contentHtml = (blk.level >= 1 && blk.markerPrefix)
+      ? `<div class="legal-clause-row lvl-${blk.level}">
+           <div class="clause-rail"></div>
+           <div class="clause-marker">${escapeHtml(blk.markerPrefix)}</div>
+           <div style="flex:1;min-width:0;">${htmlBody}</div>
+         </div>`
+      : `<div>${htmlBody}</div>`;
+
+    const actionBar = isSelected ? `
+      <div class="clause-toolbar no-print">
+        <button type="button" class="mini-action" data-copy-block="${idx}">${ICONS.copy} Copy ${blk.clauseTag ? escapeHtml(blk.clauseTag) : ''}</button>
+        <button type="button" class="mini-action" data-highlight-block="${idx}">${isHighlighted ? 'Unhighlight' : 'Highlight'}</button>
+      </div>
+    ` : '';
+
+    return `
+      <div class="legal-block ${isFocused ? 'focused' : ''} ${isHighlighted ? 'highlighted' : ''}"
+           data-block-idx="${idx}" ${interactive ? `data-select-block="${idx}"` : ''}>
+        ${leadBadge}
+        ${contentHtml}
+        ${actionBar}
+      </div>
+    `;
+  }).join('');
+}
+
+function renderReader() {
+  const sec = state.activeSection;
+  const db = state.db;
+  const settings = userStore.getSettings();
+  const store = userStore.getState();
+  const isBookmarked = store.bookmarks.includes(sec.id);
+  const noteObj = store.notes[String(sec.id)];
+  const highlightsSet = new Set((store.highlights[String(sec.id)] || []).map((h) => h.snippet));
+  const adj = db.getAdjacentSectionIds(sec.docId, sec.sortOrder);
+  const related = db.getRelatedProvisions(sec.id);
+  const forms = db.getRelatedFormsForSection(sec.number);
+
+  const isDefSection = sec.docId === 'act_2025' && (sec.number === '2' || sec.number === '3');
+  const definedTerms = isDefSection ? new Set() : new Set(db.getSec2DefinitionsMap().keys());
+
+  const blocks = parseBodyBlocks(sec.body);
+  const anchors = extractSectionAnchors(blocks);
+
+  const hops = state.readerStack.slice(-4);
+  const breadcrumbHtml = hops.length > 1
+    ? `<div class="breadcrumb-trail">
+         ${hops.map((hopId, idx) => `
+           ${idx > 0 ? '<span style="color:var(--on-surface-var);">›</span>' : ''}
+           <button type="button" class="breadcrumb-hop ${idx === hops.length - 1 ? 'current' : ''}" data-jump-hop="${hopId}">
+             ${escapeHtml(state.readerBadges[hopId] || '§')}
+           </button>
+         `).join('')}
+       </div>`
+    : `<div class="topbar-sub">${escapeHtml(sec.chapterLabel)}</div>`;
+
+  return `
+    <div class="topbar">
+      <div class="topbar-inner">
+        <button type="button" class="icon-btn" data-action="reader-back" title="Back">${ICONS.back}</button>
+        <div class="topbar-title-wrap">
+          <div class="topbar-title">${sec.itemType === 'schedule' ? sec.number : sec.itemType === 'rule' ? `Rule ${escapeHtml(sec.number)}` : `Section ${escapeHtml(sec.number)}`}</div>
+          ${breadcrumbHtml}
+        </div>
+        <button type="button" class="icon-btn ${state.showFindBar ? 'active' : ''}" data-action="toggle-find" title="Find in section">${ICONS.find}</button>
+        <button type="button" class="icon-btn" data-action="open-compare-from-reader" title="Compare">${ICONS.compare}</button>
+        <button type="button" class="icon-btn ${isBookmarked ? 'active' : ''}" data-toggle-bookmark="${sec.id}" title="Bookmark">${ICONS.saved}</button>
+        <button type="button" class="icon-btn" data-action="open-settings" title="Display & Theme">${ICONS.typography}</button>
+        <button type="button" class="icon-btn" data-action="go-home" title="Home">${ICONS.home}</button>
+      </div>
+      ${state.showFindBar ? `
+        <div style="max-width:880px;margin:8px auto 0;">
+          <div class="search-input-wrap">
+            <span>${ICONS.search}</span>
+            <input type="search" id="reader-find-input" class="search-input" value="${escapeHtml(state.readerFindQuery)}" placeholder="Find word in this provision…" />
+          </div>
+        </div>
+      ` : ''}
+    </div>
+
+    <div class="shell" style="padding-top:16px;">
+      <div style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--secondary);">
+        ${escapeHtml(sec.docId.replace('_', ' '))} · ${escapeHtml(sec.chapterLabel)}
+      </div>
+      <h1 style="margin:6px 0 12px;font-size:24px;letter-spacing:-0.02em;line-height:1.2;">${escapeHtml(sec.title)}</h1>
+
+      ${anchors.length ? `
+        <div class="h-scroll no-print" style="margin-bottom:14px;">
+          <span style="font-size:11.5px;font-weight:700;color:var(--on-surface-var);">Clauses</span>
+          ${anchors.map((a) => `<button type="button" class="chip-btn" data-scroll-block="${a.blockIndex}">${escapeHtml(a.label)}</button>`).join('')}
+        </div>
+      ` : ''}
+
+      <article id="reader-blocks-host" class="reader-article ${settings.serifBody ? 'serif' : ''}">
+        ${renderLegalBlocksHtml(blocks, {
+          findQuery: state.readerFindQuery,
+          definedTerms,
+          highlightsSet,
+          focusedClause: state.pendingScrollClause,
+          selectedBlockIdx: state.selectedBlockIdx,
+          interactive: true
+        })}
+      </article>
+
+      ${related.length ? `
+        <div class="section-label">Connected Acts & Rules</div>
+        <div class="card">
+          ${related.map((r, idx) => `
+            ${idx > 0 ? '<div class="inset-divider"></div>' : ''}
+            <button type="button" class="list-row" data-open-section="${r.sectionId}">
+              <div style="flex:1;min-width:0;">
+                <div style="font-size:11px;font-weight:700;color:var(--secondary);">${escapeHtml(r.relationTag)} · ${escapeHtml(r.docShortTitle)}</div>
+                <div style="font-size:14px;font-weight:600;">${escapeHtml(shortBadgeFor(r))} · ${escapeHtml(r.title)}</div>
+              </div>
+              <span>${ICONS.next}</span>
+            </button>
+          `).join('')}
+        </div>
+      ` : ''}
+
+      ${forms.length ? `
+        <div class="section-label">Linked Statutory Forms</div>
+        <div class="card">
+          ${forms.map((f, idx) => `
+            ${idx > 0 ? '<div class="inset-divider"></div>' : ''}
+            <div class="list-row" style="cursor:${f.ruleId ? 'pointer' : 'default'};" ${f.ruleId ? `data-open-section="${f.ruleId}"` : ''}>
+              <div style="flex:1;">
+                <div style="font-size:13.5px;font-weight:700;color:var(--primary);">${escapeHtml(f.formNumber)}</div>
+                <div style="font-size:13px;">${escapeHtml(f.title)}</div>
+              </div>
+              ${f.ruleId ? `<span>${ICONS.next}</span>` : ''}
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+    </div>
+
+    ${state.activeDef ? `
+      <div class="popover-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <span class="eyebrow">DEFINED TERM · ${state.activeDef.clauseNumber.startsWith('Sec') ? escapeHtml(state.activeDef.clauseNumber) : `SEC 2(${escapeHtml(state.activeDef.clauseNumber)})`}</span>
+          <button type="button" style="border:none;background:none;cursor:pointer;color:var(--on-surface-var);" data-action="dismiss-def">${ICONS.close}</button>
+        </div>
+        <div style="font-weight:700;font-size:16px;margin:4px 0;">"${escapeHtml(state.activeDef.term)}"</div>
+        <div style="font-size:13px;color:var(--on-surface-var);line-height:1.45;">${escapeHtml(state.activeDef.snippet)}</div>
+        <div style="display:flex;gap:14px;margin-top:10px;">
+          <button type="button" class="mini-action" data-action="open-def-section">
+            ${state.activeDef.clauseNumber.startsWith('Sec') ? `Open ${escapeHtml(state.activeDef.clauseNumber)} →` : `Open Sec 2(${escapeHtml(state.activeDef.clauseNumber)}) →`}
+          </button>
+          <button type="button" class="mini-action" data-action="copy-def">${ICONS.copy} Copy</button>
+        </div>
+      </div>
+    ` : ''}
+
+    <div class="reader-bottom-bar no-print">
+      <div class="reader-bottom-inner">
+        <button type="button" class="icon-btn" ${adj.prevId ? `data-open-section="${adj.prevId}"` : 'disabled style="opacity:0.35;"'}>${ICONS.back}</button>
+        <button type="button" class="mini-action" data-action="open-note">${ICONS.note} ${noteObj ? 'Edit Note' : 'Note'}</button>
+        <button type="button" class="mini-action" data-print-report="1">${ICONS.print} Print / PDF</button>
+        <button type="button" class="mini-action" data-action="copy-section">${ICONS.copy} Copy §</button>
+        <button type="button" class="icon-btn" ${adj.nextId ? `data-open-section="${adj.nextId}"` : 'disabled style="opacity:0.35;"'}>${ICONS.next}</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderCompare() {
+  const left = state.compareLeft;
+  const right = state.compareRight;
+  const settings = userStore.getSettings();
+
+  let bodyHtml = '';
+  if (state.compareMode === 1 && left && right) {
+    const diff = computeWordDiff(
+      formatBodyForPlainExport(right.body),
+      formatBodyForPlainExport(left.body)
+    );
+    const tokensHtml = diff.tokens.map((tok) => {
+      if (tok.op === 'DELETE') return `<span class="diff-del">${escapeHtml(tok.text)}</span>`;
+      if (tok.op === 'INSERT') return `<span class="diff-ins">${escapeHtml(tok.text)}</span>`;
+      return escapeHtml(tok.text);
+    }).join('');
+    bodyHtml = `
+      <div class="card" style="padding:14px 16px;margin-bottom:12px;">
+        <div style="font-size:11px;font-weight:700;letter-spacing:0.06em;color:var(--secondary);">REDLINE DIFF · ${escapeHtml(shortBadgeFor(right))} → ${escapeHtml(shortBadgeFor(left))}</div>
+        <div style="font-size:13px;font-weight:600;margin-top:4px;">${escapeHtml(diff.changedNumbersSummary)}</div>
+        <div style="display:flex;gap:14px;margin-top:6px;font-size:12px;">
+          <span style="color:var(--del-fg);font-weight:600;">■ Stripped (${diff.deletionCount})</span>
+          <span style="color:var(--ins-fg);font-weight:600;">■ Added (${diff.insertionCount})</span>
+        </div>
+      </div>
+      <div class="card reader-article ${settings.serifBody ? 'serif' : ''}" style="padding:16px;white-space:pre-wrap;">${tokensHtml}</div>
+    `;
+  } else {
+    const presetStrip = state.compareMode === 2 ? `
+      <div class="h-scroll" style="margin-bottom:12px;">
+        ${ACT_RULE_PRESETS.map((p, idx) => `
+          <button type="button" class="chip-btn ${state.comparePresetIdx === idx ? 'selected' : ''}" data-act-rule-preset="${idx}">
+            ${escapeHtml(p.label)}
+          </button>
+        `).join('')}
+      </div>
+    ` : '';
+
+    const renderPane = (sec, side) => `
+      <div class="card" style="padding:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--outline);">
+          <div>
+            <div style="font-size:11px;font-weight:700;color:var(--primary);text-transform:uppercase;">
+              ${sec ? `${escapeHtml(sec.docId.replace('_', ' '))} · ${escapeHtml(shortBadgeFor(sec))}` : (side === 'left' ? 'Left Pane' : 'Right Pane')}
+            </div>
+            <div style="font-size:13.5px;font-weight:700;">${sec ? escapeHtml(sec.title) : 'Select a section or rule'}</div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="mini-action" data-pick-compare="${side}">Pick</button>
+            ${sec ? `<button type="button" class="mini-action" data-open-section="${sec.id}">Open</button>` : ''}
+          </div>
+        </div>
+        ${sec ? `
+          <div class="reader-article ${settings.serifBody ? 'serif' : ''}" style="font-size:${Math.max(13, (settings.fontSize || 16) - 2)}px;">
+            ${renderLegalBlocksHtml(parseBodyBlocks(sec.body), { highlightShifts: state.compareHighlightShifts, interactive: false })}
+          </div>
+        ` : `<div style="padding:20px 0;color:var(--on-surface-var);font-size:13.5px;">Tap Pick to choose an Act or Rule number.</div>`}
+      </div>
+    `;
+
+    bodyHtml = `
+      ${presetStrip}
+      <div class="split-grid">
+        ${renderPane(left, 'left')}
+        ${renderPane(right, 'right')}
+      </div>
+    `;
+  }
+
+  return `
+    <div class="topbar">
+      <div class="topbar-inner">
+        <button type="button" class="icon-btn" data-action="close-compare">${ICONS.back}</button>
+        <div class="topbar-title-wrap">
+          <div class="topbar-title">Parallel Compare</div>
+          <div class="topbar-sub">Split · Redline Diff · Act ↔ Rule</div>
+        </div>
+        <button type="button" class="icon-btn" data-action="swap-compare" title="Swap panes">${ICONS.swap}</button>
+        <button type="button" class="icon-btn" data-action="open-settings" title="Settings">${ICONS.settings}</button>
+        <button type="button" class="icon-btn" data-action="go-home" title="Home">${ICONS.home}</button>
+      </div>
+    </div>
+    <div class="shell" style="padding-top:14px;">
+      <div class="segmented" style="margin-bottom:14px;">
+        <button type="button" class="${state.compareMode === 0 ? 'selected' : ''}" data-compare-mode="0">Split View</button>
+        <button type="button" class="${state.compareMode === 1 ? 'selected' : ''}" data-compare-mode="1">Redline Diff</button>
+        <button type="button" class="${state.compareMode === 2 ? 'selected' : ''}" data-compare-mode="2">Act ↔ Rule</button>
+      </div>
+      ${bodyHtml}
+    </div>
+  `;
+}
+
+function renderModals() {
+  const s = userStore.getSettings();
+  let html = '';
+
+  if (state.showSettingsModal) {
+    const themes = [
+      ['LIGHT', 'Alabaster'], ['WHITE', 'Pure White'], ['SEPIA', 'Warm Sepia'],
+      ['DARK', 'OLED Dark'], ['VANTA', 'Vanta Black']
+    ];
+    html += `
+      <div class="sheet-backdrop" data-close-modal="1">
+        <div class="sheet-panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+            <strong style="font-size:18px;">Display & Theme</strong>
+            <button type="button" class="icon-btn" data-action="close-settings">${ICONS.close}</button>
+          </div>
+          <div class="section-label">Reading Theme</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+            ${themes.map(([id, label]) => `
+              <button type="button" class="chip-btn ${s.theme === id ? 'selected' : ''}" data-set-theme="${id}">${label}</button>
+            `).join('')}
+          </div>
+          <div class="section-label">Text Size (${s.fontSize} pt)</div>
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
+            <button type="button" class="icon-btn" data-font-delta="-1">A−</button>
+            <div style="flex:1;height:4px;border-radius:99px;background:var(--surface-var);overflow:hidden;">
+              <div style="height:100%;background:var(--primary);width:${((s.fontSize - 13) / 9) * 100}%;"></div>
+            </div>
+            <button type="button" class="icon-btn" data-font-delta="1">A+</button>
+          </div>
+          <div class="card">
+            <label class="list-row" style="cursor:pointer;">
+              <span style="font-size:14.5px;font-weight:600;">Classical Serif Statute Body</span>
+              <input type="checkbox" id="toggle-serif-body" ${s.serifBody ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--primary);" />
+            </label>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (state.showNoteModal && state.activeSection) {
+    const existing = userStore.getState().notes[String(state.activeSection.id)]?.text || '';
+    html += `
+      <div class="sheet-backdrop" data-close-modal="1">
+        <div class="sheet-panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <strong style="font-size:17px;">Note · ${escapeHtml(shortBadgeFor(state.activeSection))}</strong>
+            <button type="button" class="icon-btn" data-action="close-note">${ICONS.close}</button>
+          </div>
+          <textarea id="section-note-textarea" rows="5" placeholder="Add legal commentary, client precedent, or CBDT circular note…"
+                    style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--outline);background:var(--bg);font-size:14px;">${escapeHtml(existing)}</textarea>
+          <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:12px;">
+            <button type="button" class="mini-action" data-action="close-note">Cancel</button>
+            <button type="button" class="chip-btn selected" data-action="save-note">Save Note</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (state.comparePickerSide) {
+    const docs = state.db.getDocuments();
+    html += `
+      <div class="sheet-backdrop" data-close-modal="1">
+        <div class="sheet-panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <strong style="font-size:17px;">Choose ${state.comparePickerSide === 'left' ? 'Left' : 'Right'} Provision</strong>
+            <button type="button" class="icon-btn" data-action="close-compare-picker">${ICONS.close}</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <select id="cmp-pick-doc" style="padding:10px;border-radius:10px;border:1px solid var(--outline);background:var(--bg);">
+              ${docs.map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.shortTitle)} — ${escapeHtml(d.title)}</option>`).join('')}
+            </select>
+            <input type="text" id="cmp-pick-num" placeholder="Section or Rule number (e.g. 202, 115BAC, 15)"
+                   style="padding:10px;border-radius:10px;border:1px solid var(--outline);background:var(--bg);font-size:15px;" />
+            <button type="button" class="chip-btn selected" style="justify-content:center;padding:11px;" data-action="apply-compare-picker">Load Provision</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  return html;
+}
+
+function renderDock() {
+  if (state.activeSection || state.compareOpen) return '';
+  const items = [
+    ['home', 'Home', ICONS.home],
+    ['browse', 'Library', ICONS.library],
+    ['search', 'Search', ICONS.search],
+    ['tools', 'Tools', ICONS.tools],
+    ['saved', 'Saved', ICONS.saved]
+  ];
+  return `
+    <div class="nav-dock-wrap no-print">
+      <nav class="nav-dock" aria-label="Main Navigation">
+        ${items.map(([id, label, svg]) => `
+          <button type="button" class="nav-item ${state.tab === id ? 'active' : ''}" data-nav="${id}">
+            ${svg}
+            <span>${label}</span>
+          </button>
+        `).join('')}
+      </nav>
+    </div>
+  `;
+}
+
+function render() {
+  applyThemeAndFontSettings();
+  let mainHtml = '';
+  if (state.compareOpen) mainHtml = renderCompare();
+  else if (state.activeSection) mainHtml = renderReader();
+  else if (state.tab === 'home') mainHtml = renderHome();
+  else if (state.tab === 'browse') mainHtml = renderBrowse();
+  else if (state.tab === 'search') mainHtml = renderSearch();
+  else if (state.tab === 'tools') mainHtml = renderToolsScreen(state.db, state);
+  else mainHtml = renderSaved();
+
+  appEl.innerHTML = `${mainHtml}${renderDock()}${renderModals()}`;
+}
+
+// ---------------- Event Handling & Keyboard-Safe Updates ----------------
+
+function setDeepProp(path, rawVal, { clampMax = null } = {}) {
+  const [group, key] = path.split('.');
+  if (!state.tools[group]) return;
+  if (typeof state.tools[group][key] === 'boolean') {
+    state.tools[group][key] = Boolean(rawVal);
+  } else if (typeof state.tools[group][key] === 'number') {
+    let n = Number(String(rawVal).replace(/[^\d]/g, '')) || 0;
+    if (clampMax !== null) n = Math.min(clampMax, n);
+    state.tools[group][key] = n;
+  } else {
+    state.tools[group][key] = rawVal;
+  }
+}
+
+function refreshToolsLiveResult() {
+  const liveHost = document.getElementById('live-tool-result');
+  if (!liveHost) return;
+  const html = buildLiveTicketAndResults(state.tools);
+  if (html !== null) liveHost.innerHTML = html;
+}
+
+appEl.addEventListener('input', (ev) => {
+  const t = ev.target;
+  if (t.id === 'global-search-input') {
+    state.searchQuery = t.value;
+    const host = document.getElementById('search-results-container');
+    if (host) host.innerHTML = renderSearchResultsOnly();
+    return;
+  }
+  if (t.id === 'reader-find-input') {
+    state.readerFindQuery = t.value;
+    if (state.activeSection) {
+      const host = document.getElementById('reader-blocks-host');
+      if (host) {
+        const blocks = parseBodyBlocks(state.activeSection.body);
+        const isDef = state.activeSection.docId === 'act_2025' && (state.activeSection.number === '2' || state.activeSection.number === '3');
+        const definedTerms = isDef ? new Set() : new Set(state.db.getSec2DefinitionsMap().keys());
+        const store = userStore.getState();
+        const highlightsSet = new Set((store.highlights[String(state.activeSection.id)] || []).map((h) => h.snippet));
+        host.innerHTML = renderLegalBlocksHtml(blocks, {
+          findQuery: state.readerFindQuery,
+          definedTerms,
+          highlightsSet,
+          selectedBlockIdx: state.selectedBlockIdx,
+          interactive: true
+        });
+      }
+    }
+    return;
+  }
+  if (t.id === 'mapping-query-input') {
+    state.tools.mappingQuery = t.value;
+    const host = document.getElementById('tools-body');
+    if (host) {
+      const caret = t.selectionStart;
+      const html = renderToolsScreen(state.db, state);
+      const wrap = document.createElement('div');
+      wrap.innerHTML = html;
+      const nextBody = wrap.querySelector('#mapping-list');
+      const curList = document.getElementById('mapping-list');
+      if (nextBody && curList) curList.innerHTML = nextBody.innerHTML;
+    }
+    return;
+  }
+  if (t.id === 'forms-query-input') {
+    state.tools.formsQuery = t.value;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = renderToolsScreen(state.db, state);
+    const nextList = wrap.querySelector('#forms-list');
+    const curList = document.getElementById('forms-list');
+    if (nextList && curList) curList.innerHTML = nextList.innerHTML;
+    return;
+  }
+  const numPath = t.dataset.numPath;
+  if (numPath) {
+    const maxAttr = t.dataset.max ? Number(t.dataset.max) : null;
+    setDeepProp(numPath, t.value, { clampMax: maxAttr });
+    const [g, k] = numPath.split('.');
+    const val = state.tools[g][k];
+    if (t.value !== String(val)) t.value = String(val);
+    const sh = document.querySelector(`[data-shorthand="${numPath}"]`);
+    if (sh) sh.textContent = formatInrShorthand(val);
+    refreshToolsLiveResult();
+  }
+});
+
+appEl.addEventListener('change', (ev) => {
+  const t = ev.target;
+  if (t.id === 'toggle-serif-body') {
+    userStore.updateSettings({ serifBody: t.checked });
+    render();
+    return;
+  }
+  if (t.id === 'lim-date-input') {
+    state.tools.limWiz.referenceIsoDate = t.value || '2026-03-31';
+    refreshToolsLiveResult();
+    return;
+  }
+  if (t.dataset.boolPath) {
+    setDeepProp(t.dataset.boolPath, t.checked);
+    render();
+    return;
+  }
+  if (t.dataset.selectPath) {
+    setDeepProp(t.dataset.selectPath, t.value);
+    refreshToolsLiveResult();
+    return;
+  }
+  if (t.dataset.noticeCheck) {
+    const [packId, idx] = t.dataset.noticeCheck.split(':');
+    state.tools.noticeWiz.checked[packId] = state.tools.noticeWiz.checked[packId] || {};
+    state.tools.noticeWiz.checked[packId][idx] = t.checked;
+    render();
+  }
+});
+
+appEl.addEventListener('click', async (ev) => {
+  const target = ev.target.closest('button, [data-open-section], [data-open-search-hit], [data-select-block]');
+  if (!target) {
+    if (ev.target.dataset.closeModal) {
+      state.showSettingsModal = false;
+      state.showNoteModal = false;
+      state.comparePickerSide = null;
+      render();
+    }
+    return;
+  }
+
+  // Inline reference / definition inside legal prose should stop parent block selection
+  if (target.dataset.ref) {
+    ev.stopPropagation();
+    const docId = state.compareOpen ? (state.compareLeft?.docId || 'act_2025') : state.activeSection?.docId || 'act_2025';
+    openReference(docId, target.dataset.ref);
+    return;
+  }
+  if (target.dataset.def) {
+    ev.stopPropagation();
+    const def = state.db.getSec2DefinitionsMap().get(target.dataset.def.toLowerCase());
+    if (def) {
+      state.activeDef = def;
+      render();
+    }
+    return;
+  }
+
+  if (target.dataset.nav) {
+    state.tab = target.dataset.nav;
+    state.activeSection = null;
+    state.compareOpen = false;
+    render();
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    if (state.tab === 'search') {
+      requestAnimationFrame(() => document.getElementById('global-search-input')?.focus());
+    }
+    return;
+  }
+
+  if (target.id === 'clear-global-search') {
+    state.searchQuery = '';
+    render();
+    requestAnimationFrame(() => document.getElementById('global-search-input')?.focus());
+    return;
+  }
+  if (target.dataset.searchFilter) {
+    state.searchFilter = target.dataset.searchFilter;
+    render();
+    return;
+  }
+  if (target.dataset.useRecentSearch) {
+    state.searchQuery = target.dataset.useRecentSearch;
+    render();
+    return;
+  }
+  if (target.dataset.openSearchHit) {
+    if (state.searchQuery.trim().length >= 2) userStore.recordSearch(state.searchQuery);
+    const [idStr, clause] = target.dataset.openSearchHit.split(':');
+    openSection(Number(idStr), { pushToStack: true, scrollToClause: clause || null });
+    return;
+  }
+
+  if (target.dataset.browseDoc) {
+    state.browseDocId = target.dataset.browseDoc;
+    state.expandedChapterId = null;
+    state.tab = 'browse';
+    render();
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    return;
+  }
+  if (target.dataset.selectBrowseDoc) {
+    state.browseDocId = target.dataset.selectBrowseDoc;
+    state.expandedChapterId = null;
+    render();
+    return;
+  }
+  if (target.dataset.toggleChapter) {
+    const cid = Number(target.dataset.toggleChapter);
+    state.expandedChapterId = state.expandedChapterId === cid ? null : cid;
+    render();
+    return;
+  }
+
+  if (target.dataset.jumpTool !== undefined) {
+    state.tools.tab = Number(target.dataset.jumpTool);
+    state.tab = 'tools';
+    render();
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    return;
+  }
+  if (target.dataset.toolTab !== undefined) {
+    state.tools.tab = Number(target.dataset.toolTab);
+    render();
+    return;
+  }
+  if (target.dataset.calcDomain) {
+    state.tools.calcDomain = target.dataset.calcDomain;
+    render();
+    return;
+  }
+  if (target.dataset.capSub) {
+    state.tools.capSub = target.dataset.capSub;
+    render();
+    return;
+  }
+  if (target.dataset.advSub) {
+    state.tools.advSub = target.dataset.advSub;
+    render();
+    return;
+  }
+  if (target.dataset.wizardIdx !== undefined) {
+    state.tools.wizardIdx = Number(target.dataset.wizardIdx);
+    render();
+    return;
+  }
+  if (target.dataset.savedTab !== undefined) {
+    state.savedTab = Number(target.dataset.savedTab);
+    render();
+    return;
+  }
+  if (target.dataset.calCat) {
+    state.tools.calCategory = target.dataset.calCat;
+    render();
+    return;
+  }
+  if (target.dataset.calEnt) {
+    state.tools.calEntity = target.dataset.calEnt;
+    render();
+    return;
+  }
+  if (target.dataset.formCat) {
+    state.tools.formsCategory = target.dataset.formCat;
+    render();
+    return;
+  }
+
+  // Calculator quick steps (+1L / +5L / +25L / Clear)
+  if (target.dataset.stepDelta || target.dataset.stepClear) {
+    const row = target.closest('[data-step-target]');
+    const path = row?.dataset.stepTarget;
+    if (path) {
+      const [g, k] = path.split('.');
+      const cur = state.tools[g][k] || 0;
+      const next = target.dataset.stepClear ? 0 : cur + Number(target.dataset.stepDelta);
+      state.tools[g][k] = next;
+      const inp = document.querySelector(`[data-num-path="${path}"]`);
+      if (inp) inp.value = String(next);
+      const sh = document.querySelector(`[data-shorthand="${path}"]`);
+      if (sh) sh.textContent = formatInrShorthand(next);
+      refreshToolsLiveResult();
+    }
+    return;
+  }
+  if (target.dataset.toggleSection) {
+    const [g, k] = target.dataset.toggleSection.split('.');
+    state.tools[g][k] = !state.tools[g][k];
+    render();
+    return;
+  }
+  if (target.dataset.setChoice) {
+    const [path, val] = target.dataset.setChoice.split(':');
+    setDeepProp(path, val);
+    render();
+    return;
+  }
+  if (target.dataset.setBool) {
+    const [path, val] = target.dataset.setBool.split(':');
+    setDeepProp(path, val === 'true');
+    render();
+    return;
+  }
+  if (target.dataset.saveCalc) {
+    const [title, toolType, summaryText] = target.dataset.saveCalc.split('|');
+    userStore.saveCalculation(title, toolType, summaryText);
+    showToast('Saved calculation offline');
+    return;
+  }
+  if (target.dataset.deleteCalc) {
+    userStore.deleteCalculation(Number(target.dataset.deleteCalc));
+    render();
+    return;
+  }
+  if (target.dataset.printReport) {
+    window.print();
+    return;
+  }
+
+  if (target.dataset.openRef) {
+    const idx = target.dataset.openRef.indexOf(':');
+    const docId = target.dataset.openRef.slice(0, idx);
+    const refToken = target.dataset.openRef.slice(idx + 1);
+    openReference(docId, refToken);
+    return;
+  }
+  if (target.dataset.openSection) {
+    const sid = Number(target.dataset.openSection);
+    if (sid) openSection(sid, { pushToStack: true });
+    return;
+  }
+  if (target.dataset.jumpHop) {
+    const hopId = Number(target.dataset.jumpHop);
+    const idx = state.readerStack.lastIndexOf(hopId);
+    if (idx >= 0) {
+      state.readerStack = state.readerStack.slice(0, idx + 1);
+    }
+    openSection(hopId, { pushToStack: false });
+    return;
+  }
+  if (target.dataset.scrollBlock !== undefined) {
+    const blkEl = document.querySelector(`[data-block-idx="${target.dataset.scrollBlock}"]`);
+    blkEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  if (target.dataset.copyBlock !== undefined && state.activeSection) {
+    ev.stopPropagation();
+    const blk = parseBodyBlocks(state.activeSection.body)[Number(target.dataset.copyBlock)];
+    if (blk) {
+      await navigator.clipboard?.writeText(`Section ${state.activeSection.number} ${blk.clauseTag || ''}:\n${blk.text}`);
+      showToast('Clause copied');
+    }
+    return;
+  }
+  if (target.dataset.highlightBlock !== undefined && state.activeSection) {
+    ev.stopPropagation();
+    const blk = parseBodyBlocks(state.activeSection.body)[Number(target.dataset.highlightBlock)];
+    if (blk) {
+      userStore.toggleHighlight(state.activeSection.id, blk.text, 'GOLD');
+      render();
+    }
+    return;
+  }
+  if (target.dataset.selectBlock !== undefined) {
+    const idx = Number(target.dataset.selectBlock);
+    state.selectedBlockIdx = state.selectedBlockIdx === idx ? null : idx;
+    render();
+    return;
+  }
+  if (target.dataset.toggleBookmark) {
+    const added = userStore.toggleBookmark(Number(target.dataset.toggleBookmark));
+    showToast(added ? 'Bookmarked' : 'Removed bookmark');
+    render();
+    return;
+  }
+
+  // Compare
+  if (target.dataset.comparePair) {
+    const [l, r] = target.dataset.comparePair.split(':').map(Number);
+    state.compareLeft = state.db.getSectionById(l);
+    state.compareRight = state.db.getSectionById(r);
+    state.compareMode = 0;
+    state.compareOpen = true;
+    render();
+    return;
+  }
+  if (target.dataset.compareMode !== undefined) {
+    state.compareMode = Number(target.dataset.compareMode);
+    if (state.compareMode === 2) {
+      const p = ACT_RULE_PRESETS[state.comparePresetIdx];
+      state.compareLeft = state.db.findSectionByNumber('act_2025', p.actSec);
+      state.compareRight = state.db.findSectionByNumber('rules_2026', p.ruleNum);
+    }
+    render();
+    return;
+  }
+  if (target.dataset.actRulePreset !== undefined) {
+    state.comparePresetIdx = Number(target.dataset.actRulePreset);
+    const p = ACT_RULE_PRESETS[state.comparePresetIdx];
+    state.compareLeft = state.db.findSectionByNumber('act_2025', p.actSec);
+    state.compareRight = state.db.findSectionByNumber('rules_2026', p.ruleNum);
+    render();
+    return;
+  }
+  if (target.dataset.pickCompare) {
+    state.comparePickerSide = target.dataset.pickCompare;
+    render();
+    return;
+  }
+
+  // Named actions
+  const act = target.dataset.action;
+  if (act === 'go-home') { goHome(); return; }
+  if (act === 'clear-searches') { userStore.clearSearches(); render(); return; }
+  if (act === 'reader-back') {
+    state.readerStack.pop();
+    const prev = state.readerStack[state.readerStack.length - 1];
+    if (prev) openSection(prev, { pushToStack: false });
+    else { state.activeSection = null; render(); }
+    return;
+  }
+  if (act === 'toggle-find') {
+    state.showFindBar = !state.showFindBar;
+    if (!state.showFindBar) state.readerFindQuery = '';
+    render();
+    if (state.showFindBar) requestAnimationFrame(() => document.getElementById('reader-find-input')?.focus());
+    return;
+  }
+  if (act === 'dismiss-def') { state.activeDef = null; render(); return; }
+  if (act === 'open-def-section' && state.activeDef) {
+    const targetRef = state.activeDef.clauseNumber.startsWith('Sec') ? '3' : `2(${state.activeDef.clauseNumber})`;
+    state.activeDef = null;
+    openReference('act_2025', targetRef);
+    return;
+  }
+  if (act === 'copy-def' && state.activeDef) {
+    await navigator.clipboard?.writeText(`${state.activeDef.term}: ${state.activeDef.snippet}`);
+    showToast('Definition copied');
+    return;
+  }
+  if (act === 'copy-section' && state.activeSection) {
+    await navigator.clipboard?.writeText(`Section ${state.activeSection.number}: ${state.activeSection.title}\n\n${state.activeSection.body}`);
+    showToast('Section copied');
+    return;
+  }
+  if (act === 'open-note') { state.showNoteModal = true; render(); return; }
+  if (act === 'close-note') { state.showNoteModal = false; render(); return; }
+  if (act === 'save-note' && state.activeSection) {
+    const val = document.getElementById('section-note-textarea')?.value || '';
+    userStore.saveNote(state.activeSection.id, val);
+    state.showNoteModal = false;
+    showToast('Note saved');
+    render();
+    return;
+  }
+  if (act === 'open-settings') { state.showSettingsModal = true; render(); return; }
+  if (act === 'close-settings') { state.showSettingsModal = false; render(); return; }
+  if (act === 'open-compare-home') {
+    state.compareLeft = state.db.findSectionByNumber('act_2025', '202');
+    state.compareRight = state.db.findSectionByNumber('act_1961', '115BAC');
+    state.compareMode = 0;
+    state.compareOpen = true;
+    render();
+    return;
+  }
+  if (act === 'open-compare-from-reader' && state.activeSection) {
+    const related = state.db.getRelatedProvisions(state.activeSection.id);
+    const eq = related.find((r) => /Equivalent|Implements|Related Rule/.test(r.relationTag));
+    state.compareLeft = state.activeSection;
+    state.compareRight = eq ? state.db.getSectionById(eq.sectionId) : state.db.findSectionByNumber('act_1961', state.activeSection.number);
+    state.compareMode = 0;
+    state.compareOpen = true;
+    render();
+    return;
+  }
+  if (act === 'close-compare') { state.compareOpen = false; render(); return; }
+  if (act === 'swap-compare') {
+    [state.compareLeft, state.compareRight] = [state.compareRight, state.compareLeft];
+    render();
+    return;
+  }
+  if (act === 'close-compare-picker') { state.comparePickerSide = null; render(); return; }
+  if (act === 'apply-compare-picker') {
+    const docId = document.getElementById('cmp-pick-doc')?.value;
+    const num = document.getElementById('cmp-pick-num')?.value;
+    const sec = state.db.findSectionByNumber(docId, num);
+    if (!sec) { showToast(`Section "${num}" not found`); return; }
+    if (state.comparePickerSide === 'left') state.compareLeft = sec;
+    else state.compareRight = sec;
+    state.comparePickerSide = null;
+    render();
+    return;
+  }
+  if (act === 'dismiss-ios-hint') {
+    state.showIosInstallHint = false;
+    render();
+    return;
+  }
+
+  if (target.dataset.setTheme) {
+    userStore.updateSettings({ theme: target.dataset.setTheme });
+    render();
+    return;
+  }
+  if (target.dataset.fontDelta) {
+    const cur = userStore.getSettings().fontSize || 16;
+    const next = Math.min(22, Math.max(13, cur + Number(target.dataset.fontDelta)));
+    userStore.updateSettings({ fontSize: next });
+    render();
+  }
+});
+
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape' && (state.showSettingsModal || state.showNoteModal || state.comparePickerSide)) {
+    state.showSettingsModal = false;
+    state.showNoteModal = false;
+    state.comparePickerSide = null;
+    render();
+    return;
+  }
+  if (ev.key === 'Enter' && ev.target?.id === 'cmp-pick-num' && state.comparePickerSide) {
+    const docId = document.getElementById('cmp-pick-doc')?.value;
+    const num = document.getElementById('cmp-pick-num')?.value;
+    const sec = state.db.findSectionByNumber(docId, num);
+    if (!sec) { showToast(`Section "${num}" not found`); return; }
+    if (state.comparePickerSide === 'left') state.compareLeft = sec;
+    else state.compareRight = sec;
+    state.comparePickerSide = null;
+    render();
+  }
+});
+
+// ---------------- Boot & Offline Service Worker ----------------
+
+async function registerOfflineWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  try {
+    const reg = await navigator.serviceWorker.register('./sw.js');
+    if (reg.active || navigator.serviceWorker.controller) {
+      state.offlineCached = true;
+    }
+    reg.addEventListener('updatefound', () => {
+      const worker = reg.installing;
+      worker?.addEventListener('statechange', () => {
+        if (worker.state === 'activated') {
+          state.offlineCached = true;
+          if (!state.activeSection && state.tab === 'home') render();
+        }
+      });
+    });
+  } catch {
+    // Non-HTTPS or restricted mode cleanly skipped
+  }
+}
+
+async function boot() {
+  applyThemeAndFontSettings();
+  const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  state.showIosInstallHint = isIos && !isStandalone;
+
+  try {
+    state.db = await openBrowserDatabase({
+      onProgress: (txt) => {
+        const el = document.getElementById('boot-status');
+        if (el) el.textContent = txt;
+      }
+    });
+    render();
+    registerOfflineWorker();
+  } catch (err) {
+    appEl.innerHTML = `
+      <div class="boot-splash">
+        <h2>Failed to Initialize Corpus</h2>
+        <p>${escapeHtml(err?.message || String(err))}</p>
+      </div>
+    `;
+  }
+}
+
+boot();

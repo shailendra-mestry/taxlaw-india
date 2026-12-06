@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en" data-theme="LIGHT">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>TaxLaw India — Income Tax Act 2025 & Rules 2026</title>
+  <meta name="description" content="Offline-ready Income Tax Act 2025, Rules 2026, Act 1961, Parallel Compare, Search, and Practitioner Calculators." />
+  <meta name="theme-color" content="#F6F3EC" id="meta-theme-color" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="TaxLaw India" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./assets/icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon-180.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app">
+    <div class="boot-splash">
+      <img src="./assets/icons/icon.svg" width="56" height="56" alt="TaxLaw India" />
+      <h1>TaxLaw India</h1>
+      <p id="boot-status">Initializing offline statutory library…</p>
+      <div class="boot-bar"><div class="boot-bar-fill"></div></div>
+    </div>
+  </div>
+  <div id="toast" class="toast" aria-live="polite"></div>
+
+  <script src="./vendor/sql-wasm.js"></script>
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
