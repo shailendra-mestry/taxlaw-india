@@ -50,9 +50,9 @@ export function parseBodyBlocks(body = '') {
   }
 
   function classifyCalloutKind(trimmedText) {
-    if (/^Provided\s+(?:further\s+|also\s+)?that\b/i.test(trimmedText)) return 'proviso';
-    if (/^Explanation\b/i.test(trimmedText)) return 'explanation';
-    if (/^Illustration[s]?\b/i.test(trimmedText)) return 'illustration';
+    if (/^Provided\s+(?:further\s+|also\s+)?that(?:\b|[—–:])/i.test(trimmedText)) return 'proviso';
+    if (/^Explanation(?:\s+(?:[IVX]+|\d+[A-Za-z]*))?\s*(?:\.|—|–|:|\u2060|$)/i.test(trimmedText)) return 'explanation';
+    if (/^Illustration[s]?(?:\s+\d+[A-Za-z]*)?(?:\s*(?:\.|—|–|:|\u2060)|\s+[A-Z])/i.test(trimmedText)) return 'illustration';
     return null;
   }
 

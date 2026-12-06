@@ -528,76 +528,135 @@ function renderSaved() {
   `;
 }
 
-function renderLegalBlocksHtml(blocks, {
+function renderSingleProseBlock(blk, idx, {
   findQuery = '',
   definedTerms = null,
   highlightShifts = false,
   highlightsSet = new Set(),
   focusedClause = null,
   selectedBlockIdx = null,
-  interactive = true
-} = {}) {
-  return blocks.map((blk, idx) => {
+  interactive = true,
+  inCalloutGroup = false,
+  groupCopyIdx = null
+}) {
+  const isFocused = focusedClause && blk.clauseTag && blk.clauseTag.startsWith(focusedClause);
+  const isHighlighted = highlightsSet.has(blk.text);
+  const isSelected = interactive && selectedBlockIdx === idx;
+  const htmlBody = renderAnnotatedProseHtml(blk.bodyText, {
+    findQuery,
+    definedTerms,
+    highlightShifts,
+    enableLinks: interactive
+  });
+
+  const leadBadge = blk.subsectionLead
+    ? `<div class="subsection-lead-badge">Sub-section ${escapeHtml(blk.subsectionLead)}</div>`
+    : '';
+  const calloutBadge = (!inCalloutGroup && blk.calloutKind)
+    ? `<div class="callout-badge ${blk.calloutKind}">${blk.calloutKind}</div>`
+    : '';
+
+  const contentHtml = (blk.level >= 1 && blk.markerPrefix)
+    ? `<div class="legal-clause-row lvl-${blk.level}">
+         <div class="clause-rail"></div>
+         <div class="clause-marker">${escapeHtml(blk.markerPrefix)}</div>
+         <div style="flex:1;min-width:0;">${htmlBody}</div>
+       </div>`
+    : `<div>${htmlBody}</div>`;
+
+  const copyLabel = groupCopyIdx !== null
+    ? `Copy ${blk.calloutKind ? blk.calloutKind.charAt(0).toUpperCase() + blk.calloutKind.slice(1) : 'Block'}`
+    : `Copy ${blk.clauseTag ? escapeHtml(blk.clauseTag) : ''}`;
+
+  const actionBar = isSelected ? `
+    <div class="clause-toolbar no-print">
+      <button type="button" class="mini-action" data-copy-block="${groupCopyIdx ?? idx}">${ICONS.copy} ${copyLabel}</button>
+      <button type="button" class="mini-action" data-highlight-block="${idx}">${isHighlighted ? 'Unhighlight' : 'Highlight'}</button>
+    </div>
+  ` : '';
+
+  const classes = [
+    'legal-block',
+    inCalloutGroup ? 'in-callout' : (blk.calloutKind ? `callout-${blk.calloutKind}` : ''),
+    isFocused ? 'focused' : '',
+    isHighlighted ? 'highlighted' : ''
+  ].filter(Boolean).join(' ');
+
+  return `
+    <div class="${classes}"
+         data-block-idx="${idx}" ${interactive ? `data-select-block="${idx}"` : ''}>
+      ${calloutBadge}
+      ${leadBadge}
+      ${contentHtml}
+      ${actionBar}
+    </div>
+  `;
+}
+
+function getCalloutGroupEndIdx(blocks, startIdx) {
+  const head = blocks[startIdx];
+  if (!head || head.type !== 'prose' || !head.calloutKind) return startIdx;
+  let end = startIdx;
+  while (end + 1 < blocks.length) {
+    const nxt = blocks[end + 1];
+    if (nxt.type === 'prose' && nxt.level > 0 && !nxt.calloutKind) {
+      end += 1;
+    } else {
+      break;
+    }
+  }
+  return end;
+}
+
+function renderLegalBlocksHtml(blocks, opts = {}) {
+  const out = [];
+  for (let i = 0; i < blocks.length; i++) {
+    const blk = blocks[i];
     if (blk.type === 'json_table') {
-      return `
-        <div class="table-scroll" data-block-idx="${idx}">
+      out.push(`
+        <div class="table-scroll" data-block-idx="${i}">
           <table class="legal-table">
             <thead><tr>${blk.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>
             <tbody>${blk.rows.map((r) => `<tr>${r.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`).join('')}</tbody>
           </table>
         </div>
-      `;
+      `);
+      continue;
     }
     if (blk.type === 'plain_table') {
-      return `
-        <div class="card" style="padding:10px 12px;margin:10px 0;" data-block-idx="${idx}">
-          ${blk.lines.map((l, i) => `<div style="padding:4px 0;${i > 0 ? 'border-top:1px solid var(--outline);' : ''}">${escapeHtml(l)}</div>`).join('')}
+      out.push(`
+        <div class="card" style="padding:10px 12px;margin:10px 0;" data-block-idx="${i}">
+          ${blk.lines.map((l, rowIdx) => `<div style="padding:4px 0;${rowIdx > 0 ? 'border-top:1px solid var(--outline);' : ''}">${escapeHtml(l)}</div>`).join('')}
         </div>
-      `;
+      `);
+      continue;
     }
 
-    const isFocused = focusedClause && blk.clauseTag && blk.clauseTag.startsWith(focusedClause);
-    const isHighlighted = highlightsSet.has(blk.text);
-    const isSelected = interactive && selectedBlockIdx === idx;
-    const htmlBody = renderAnnotatedProseHtml(blk.bodyText, {
-      findQuery,
-      definedTerms,
-      highlightShifts,
-      enableLinks: interactive
-    });
+    if (blk.calloutKind) {
+      const endIdx = getCalloutGroupEndIdx(blocks, i);
+      if (endIdx > i) {
+        const innerBlocks = [];
+        for (let j = i; j <= endIdx; j++) {
+          innerBlocks.push(renderSingleProseBlock(blocks[j], j, {
+            ...opts,
+            inCalloutGroup: true,
+            groupCopyIdx: j === i ? i : null
+          }));
+        }
+        out.push(`
+          <div class="callout-group callout-${blk.calloutKind}" data-callout-end="${endIdx}">
+            <div class="callout-badge ${blk.calloutKind}">${blk.calloutKind}</div>
+            ${innerBlocks.join('')}
+          </div>
+        `);
+        i = endIdx;
+        continue;
+      }
+    }
 
-    const leadBadge = blk.subsectionLead
-      ? `<div class="subsection-lead-badge">Sub-section ${escapeHtml(blk.subsectionLead)}</div>`
-      : '';
-    const calloutBadge = blk.calloutKind
-      ? `<div class="callout-badge ${blk.calloutKind}">${blk.calloutKind}</div>`
-      : '';
-
-    const contentHtml = (blk.level >= 1 && blk.markerPrefix)
-      ? `<div class="legal-clause-row lvl-${blk.level}">
-           <div class="clause-rail"></div>
-           <div class="clause-marker">${escapeHtml(blk.markerPrefix)}</div>
-           <div style="flex:1;min-width:0;">${htmlBody}</div>
-         </div>`
-      : `<div>${htmlBody}</div>`;
-
-    const actionBar = isSelected ? `
-      <div class="clause-toolbar no-print">
-        <button type="button" class="mini-action" data-copy-block="${idx}">${ICONS.copy} Copy ${blk.clauseTag ? escapeHtml(blk.clauseTag) : ''}</button>
-        <button type="button" class="mini-action" data-highlight-block="${idx}">${isHighlighted ? 'Unhighlight' : 'Highlight'}</button>
-      </div>
-    ` : '';
-
-    return `
-      <div class="legal-block ${blk.calloutKind ? `callout-${blk.calloutKind}` : ''} ${isFocused ? 'focused' : ''} ${isHighlighted ? 'highlighted' : ''}"
-           data-block-idx="${idx}" ${interactive ? `data-select-block="${idx}"` : ''}>
-        ${calloutBadge}
-        ${leadBadge}
-        ${contentHtml}
-        ${actionBar}
-      </div>
-    `;
-  }).join('');
+    out.push(renderSingleProseBlock(blk, i, opts));
+  }
+  return out.join('');
 }
 
 function renderReader() {
@@ -1451,10 +1510,16 @@ appEl.addEventListener('click', async (ev) => {
   }
   if (target.dataset.copyBlock !== undefined && state.activeSection) {
     ev.stopPropagation();
-    const blk = parseBodyBlocks(state.activeSection.body)[Number(target.dataset.copyBlock)];
+    const blocks = parseBodyBlocks(state.activeSection.body);
+    const idx = Number(target.dataset.copyBlock);
+    const blk = blocks[idx];
     if (blk) {
-      await navigator.clipboard?.writeText(`Section ${state.activeSection.number} ${blk.clauseTag || ''}:\n${blk.text}`);
-      showToast('Clause copied');
+      const endIdx = blk.calloutKind ? getCalloutGroupEndIdx(blocks, idx) : idx;
+      const bodyCopy = endIdx > idx
+        ? blocks.slice(idx, endIdx + 1).map((b) => b.text).join('\n\n')
+        : blk.text;
+      await navigator.clipboard?.writeText(`Section ${state.activeSection.number} ${blk.clauseTag || ''}:\n${bodyCopy}`);
+      showToast(endIdx > idx ? 'Callout copied' : 'Clause copied');
     }
     return;
   }
