@@ -722,8 +722,8 @@ function renderReader() {
       <div class="reader-bottom-inner">
         <button type="button" class="icon-btn" ${adj.prevId ? `data-open-section="${adj.prevId}"` : 'disabled style="opacity:0.35;"'}>${ICONS.back}</button>
         <button type="button" class="mini-action" data-action="open-note">${ICONS.note} ${noteObj ? 'Edit Note' : 'Note'}</button>
-        <button type="button" class="mini-action" data-print-report="1">${ICONS.print} Print / PDF</button>
-        <button type="button" class="mini-action" data-action="copy-section">${ICONS.copy} Copy §</button>
+        <button type="button" class="mini-action" data-print-report="1">${ICONS.print} PDF</button>
+        <button type="button" class="mini-action" data-action="copy-section">${ICONS.copy} Copy</button>
         <button type="button" class="icon-btn" ${adj.nextId ? `data-open-section="${adj.nextId}"` : 'disabled style="opacity:0.35;"'}>${ICONS.next}</button>
       </div>
     </div>
