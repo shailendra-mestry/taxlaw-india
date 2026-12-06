@@ -1,10 +1,10 @@
 {
-  "dbVersion": 7,
-  "dbSizeBytes": 11853824,
-  "sha256": "d40f6eebd097967da9dfc191dae48a56ba804c3af3ac6f9a5853589185337dbd",
+  "dbVersion": 8,
+  "dbSizeBytes": 11882496,
+  "sha256": "64790aeb928c3ddc46b182dc0edf5d93b3a0c4987f3d9fc78a745fb308641c3e",
   "dbUrl": "https://shailendra-mestry.github.io/taxlaw-india/assets/taxlaw.db",
-  "updatedAt": "2026-12-06",
-  "summary": "Add 6-font Readability Typeface Picker (Space Grotesk, Plus Jakarta, Inter, Apple/System, Lexend, Literata Serif)",
+  "updatedAt": "2026-12-07",
+  "summary": "OTA v8: Complete Act 1961 coverage (Sec 149, 214, chapters & omitted ranges) + Rules 2026 Rule 225",
   "latestAppVersionCode": 6,
   "latestAppVersionName": "2.4.0",
   "appUpdateUrl": "https://github.com/shailendra-mestry/taxlaw-india"
