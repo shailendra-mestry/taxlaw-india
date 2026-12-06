@@ -341,7 +341,8 @@ function renderCalculatorsTab(ts) {
         ${subSeg}
         <div id="live-tool-result">${renderExemptionsResultsHtml(e)}</div>
         <div class="section-label">Rollover Inputs (Sec 82 / 85 / 86)</div>
-        <div class="segmented" style="margin-bottom:12px;">
+        <div class="segmented" data-seg-key="exempt-src" style="margin-bottom:12px;">
+          <span class="sliding-pill" aria-hidden="true"></span>
           <button type="button" class="${e.sourceType === 'RESIDENTIAL_HOUSE' ? 'selected' : ''}" data-set-choice="exempt.sourceType:RESIDENTIAL_HOUSE">House Sale (Sec 82)</button>
           <button type="button" class="${e.sourceType === 'OTHER_LONG_TERM_ASSET' ? 'selected' : ''}" data-set-choice="exempt.sourceType:OTHER_LONG_TERM_ASSET">Other Asset (Sec 86)</button>
         </div>
@@ -406,7 +407,8 @@ function renderCalculatorsTab(ts) {
           <div class="inset-divider"></div>
           <div style="padding:12px 16px;">
             <div style="font-size:12px;color:var(--on-surface-var);margin-bottom:6px;">Sec 439 Severity Tier</div>
-            <div class="segmented">
+            <div class="segmented" data-seg-key="penalty-tier">
+              <span class="sliding-pill" aria-hidden="true"></span>
               <button type="button" class="${!p.isMisreporting ? 'selected' : ''}" data-set-bool="penalty.isMisreporting:false">Under-report (50%)</button>
               <button type="button" class="${p.isMisreporting ? 'selected' : ''}" data-set-bool="penalty.isMisreporting:true">Misreport (200%)</button>
             </div>
@@ -472,7 +474,7 @@ function renderCalculatorsTab(ts) {
           <div class="inset-divider"></div>
           ${renderToggleRow('tdsMatrix', 'noPan', 'No PAN Furnished (§ 397)', `Higher rate applies (${selected ? selected.noPanRatePct : 20}% u/s 397(2)(b))`, m.noPan)}
         </div>
-        <div class="section-label" id="tds-matrix-count">§ 393 Instant Matrix (${matches.length} provisions)</div>
+        <div class="section-label" id="tds-matrix-count">§ 393 Instant Matrix (${matches.length} ${matches.length === 1 ? 'provision' : 'provisions'})</div>
         <div class="search-input-wrap" style="margin-bottom:8px;">
           <span>${ICONS.search}</span>
           <input type="search" id="tds-query-input" class="search-input" value="${escapeHtml(m.query)}"
@@ -505,7 +507,7 @@ function renderCalculatorsTab(ts) {
   }
 
   return `
-    <div class="segmented" style="margin-bottom:14px;">${domainSeg}</div>
+    <div class="segmented" data-seg-key="calc-domain" style="margin-bottom:14px;"><span class="sliding-pill" aria-hidden="true"></span>${domainSeg}</div>
     ${inner}
   `;
 }

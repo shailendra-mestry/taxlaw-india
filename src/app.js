@@ -2,6 +2,12 @@ import { openBrowserDatabase, sha256HexBuffer } from './db.js';
 import { computeWordDiff, formatInrShorthand } from './engines.js';
 import { ICONS } from './icons.js';
 import {
+  animateHeroOdometer,
+  attachClauseScrubber,
+  attachSheetDragToDismiss,
+  setupSlidingPill
+} from './motion.js';
+import {
   escapeHtml,
   extractSectionAnchors,
   findBlockIndexForClause,
@@ -70,7 +76,8 @@ const state = {
 
   offlineCached: false,
   showIosInstallHint: false,
-  otaReadyVersion: null
+  otaReadyVersion: null,
+  lastTapOrigin: null
 };
 
 const appEl = document.getElementById('app');
@@ -688,7 +695,7 @@ function renderReader() {
     </div>
 
     ${state.activeDef ? `
-      <div class="popover-card">
+      <div class="popover-card" id="sec2-popover-card" style="${state.lastTapOrigin ? `transform-origin:${state.lastTapOrigin.x}px ${state.lastTapOrigin.y}px;` : ''}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
           <span class="eyebrow">DEFINED TERM · ${state.activeDef.clauseNumber.startsWith('Sec') ? escapeHtml(state.activeDef.clauseNumber) : `SEC 2(${escapeHtml(state.activeDef.clauseNumber)})`}</span>
           <button type="button" style="border:none;background:none;cursor:pointer;color:var(--on-surface-var);" data-action="dismiss-def">${ICONS.close}</button>
@@ -701,6 +708,13 @@ function renderReader() {
           </button>
           <button type="button" class="mini-action" data-action="copy-def">${ICONS.copy} Copy</button>
         </div>
+      </div>
+    ` : ''}
+
+    ${anchors.length >= 6 ? `
+      <div class="clause-scrubber no-print" id="clause-scrubber" aria-label="Clause index scrubber">
+        <div class="clause-scrubber-track"></div>
+        <div class="clause-loupe" id="clause-loupe"></div>
       </div>
     ` : ''}
 
@@ -799,7 +813,8 @@ function renderCompare() {
       </div>
     </div>
     <div class="shell" style="padding-top:14px;">
-      <div class="segmented" style="margin-bottom:14px;">
+      <div class="segmented" data-seg-key="compare-mode" style="margin-bottom:14px;">
+        <span class="sliding-pill" aria-hidden="true"></span>
         <button type="button" class="${state.compareMode === 0 ? 'selected' : ''}" data-compare-mode="0">Split View</button>
         <button type="button" class="${state.compareMode === 1 ? 'selected' : ''}" data-compare-mode="1">Redline Diff</button>
         <button type="button" class="${state.compareMode === 2 ? 'selected' : ''}" data-compare-mode="2">Act ↔ Rule</button>
@@ -821,6 +836,7 @@ function renderModals() {
     html += `
       <div class="sheet-backdrop" data-close-modal="1">
         <div class="sheet-panel">
+          <div class="sheet-handle" aria-hidden="true"></div>
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
             <strong style="font-size:18px;">Display & Theme</strong>
             <button type="button" class="icon-btn" data-action="close-settings">${ICONS.close}</button>
@@ -855,6 +871,7 @@ function renderModals() {
     html += `
       <div class="sheet-backdrop" data-close-modal="1">
         <div class="sheet-panel">
+          <div class="sheet-handle" aria-hidden="true"></div>
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
             <strong style="font-size:17px;">Note · ${escapeHtml(shortBadgeFor(state.activeSection))}</strong>
             <button type="button" class="icon-btn" data-action="close-note">${ICONS.close}</button>
@@ -875,6 +892,7 @@ function renderModals() {
     html += `
       <div class="sheet-backdrop" data-close-modal="1">
         <div class="sheet-panel">
+          <div class="sheet-handle" aria-hidden="true"></div>
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
             <strong style="font-size:17px;">Choose ${state.comparePickerSide === 'left' ? 'Left' : 'Right'} Provision</strong>
             <button type="button" class="icon-btn" data-action="close-compare-picker">${ICONS.close}</button>
@@ -907,6 +925,7 @@ function renderDock() {
   return `
     <div class="nav-dock-wrap no-print">
       <nav class="nav-dock" aria-label="Main Navigation">
+        <span class="sliding-pill" aria-hidden="true"></span>
         ${items.map(([id, label, svg]) => `
           <button type="button" class="nav-item ${state.tab === id ? 'active' : ''}" data-nav="${id}">
             ${svg}
@@ -930,7 +949,91 @@ function render() {
   else mainHtml = renderSaved();
 
   appEl.innerHTML = `${mainHtml}${renderDock()}${renderModals()}`;
+  wireMotionAfterRender();
 }
+
+function updateTopbarScrollChrome() {
+  const bar = document.querySelector('.topbar');
+  if (!bar) return;
+  bar.classList.toggle('scrolled', window.scrollY > 10);
+}
+
+function activeCalcTicketKey() {
+  const ts = state.tools;
+  if (ts.tab !== 1) return `wiz:${ts.wizardIdx}`;
+  if (ts.calcDomain === 'cap') return `cap:${ts.capSub}`;
+  if (ts.calcDomain === 'adv') return `adv:${ts.advSub}`;
+  if (ts.calcDomain === 'dtaa') return `tds:${ts.tdsSub}`;
+  return 'tax';
+}
+
+function wireMotionAfterRender() {
+  updateTopbarScrollChrome();
+
+  const dock = document.querySelector('.nav-dock');
+  if (dock) {
+    const tabIds = ['home', 'browse', 'search', 'tools', 'saved'];
+    const idx = Math.max(0, tabIds.indexOf(state.tab));
+    setupSlidingPill(dock, {
+      key: 'nav-dock',
+      itemSelector: '.nav-item',
+      activeIdx: idx,
+      onSelectIdx: (nextIdx) => {
+        state.tab = tabIds[nextIdx];
+        state.activeSection = null;
+        state.compareOpen = false;
+        render();
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    });
+  }
+
+  document.querySelectorAll('.segmented[data-seg-key]').forEach((seg) => {
+    const btns = [...seg.querySelectorAll('button')];
+    const activeIdx = Math.max(0, btns.findIndex((b) => b.classList.contains('selected')));
+    setupSlidingPill(seg, {
+      key: seg.dataset.segKey,
+      itemSelector: 'button',
+      activeIdx,
+      onSelectIdx: (nextIdx) => btns[nextIdx]?.click()
+    });
+  });
+
+  const modalPanel = document.querySelector('.sheet-panel');
+  const modalBackdrop = document.querySelector('.sheet-backdrop');
+  if (modalPanel) {
+    attachSheetDragToDismiss(modalPanel, modalBackdrop, () => {
+      state.showSettingsModal = false;
+      state.showNoteModal = false;
+      state.comparePickerSide = null;
+      render();
+    });
+  }
+
+  const defCard = document.getElementById('sec2-popover-card');
+  if (defCard) {
+    attachSheetDragToDismiss(defCard, null, () => {
+      state.activeDef = null;
+      render();
+    });
+  }
+
+  const scrubber = document.getElementById('clause-scrubber');
+  const loupe = document.getElementById('clause-loupe');
+  if (scrubber && state.activeSection) {
+    const anchors = extractSectionAnchors(parseBodyBlocks(state.activeSection.body));
+    attachClauseScrubber(scrubber, loupe, anchors, (blockIdx) => {
+      document.querySelector(`[data-block-idx="${blockIdx}"]`)?.scrollIntoView({ behavior: 'auto', block: 'center' });
+    });
+  }
+
+  const hero = document.querySelector('#live-tool-result .ticket-hero');
+  if (hero) {
+    animateHeroOdometer(hero, activeCalcTicketKey());
+  }
+}
+
+window.addEventListener('scroll', updateTopbarScrollChrome, { passive: true });
 
 // ---------------- Event Handling & Keyboard-Safe Updates ----------------
 
@@ -951,8 +1054,20 @@ function setDeepProp(path, rawVal, { clampMax = null } = {}) {
 function refreshToolsLiveResult() {
   const liveHost = document.getElementById('live-tool-result');
   if (!liveHost) return;
+  const oldWidths = [...liveHost.querySelectorAll('.alloc-bar > div')].map((d) => d.style.width);
   const html = buildLiveTicketAndResults(state.tools);
-  if (html !== null) liveHost.innerHTML = html;
+  if (html !== null) {
+    liveHost.innerHTML = html;
+    const newSegs = [...liveHost.querySelectorAll('.alloc-bar > div')];
+    if (oldWidths.length === newSegs.length && newSegs.length > 0) {
+      const targetWidths = newSegs.map((d) => d.style.width);
+      newSegs.forEach((d, i) => { d.style.transition = 'none'; d.style.width = oldWidths[i]; });
+      liveHost.getBoundingClientRect();
+      newSegs.forEach((d, i) => { d.style.transition = ''; d.style.width = targetWidths[i]; });
+    }
+    const hero = liveHost.querySelector('.ticket-hero');
+    if (hero) animateHeroOdometer(hero, activeCalcTicketKey());
+  }
 }
 
 appEl.addEventListener('input', (ev) => {
@@ -1085,6 +1200,11 @@ appEl.addEventListener('click', async (ev) => {
     ev.stopPropagation();
     const def = state.db.getSec2DefinitionsMap().get(target.dataset.def.toLowerCase());
     if (def) {
+      const rect = target.getBoundingClientRect();
+      state.lastTapOrigin = {
+        x: Math.round(rect.left + rect.width / 2),
+        y: Math.round(Math.max(40, window.innerHeight - rect.top))
+      };
       state.activeDef = def;
       render();
     }
