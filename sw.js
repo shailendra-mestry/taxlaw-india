@@ -1,10 +1,11 @@
-const CACHE_NAME = 'taxlaw-india-v2.4.0-pwa3';
+const CACHE_NAME = 'taxlaw-india-v2.4.0-pwa4';
 
 const PRECACHE_URLS = [
   './',
   './index.html',
   './styles.css',
   './manifest.webmanifest',
+  './corpus_manifest.json',
   './src/app.js',
   './src/db.js',
   './src/engines.js',
@@ -46,7 +47,7 @@ self.addEventListener('fetch', (event) => {
   const reqUrl = new URL(event.request.url);
   if (reqUrl.origin !== self.location.origin) return;
 
-  const isCodeOrShell = /\.(?:html|js|mjs|css)$/.test(reqUrl.pathname) || reqUrl.pathname.endsWith('/');
+  const isCodeOrShell = /\.(?:html|js|mjs|css|json)$/.test(reqUrl.pathname) || reqUrl.pathname.endsWith('/');
   if (isCodeOrShell) {
     event.respondWith(
       fetch(new Request(event.request.url, { cache: 'no-cache' })).then((resp) => {

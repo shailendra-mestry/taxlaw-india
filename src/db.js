@@ -391,6 +391,12 @@ export class LawDatabase {
   }
 }
 
+export async function sha256HexBuffer(arrayBuffer) {
+  if (!window.crypto?.subtle) return '';
+  const hashBuf = await window.crypto.subtle.digest('SHA-256', arrayBuffer);
+  return [...new Uint8Array(hashBuf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 export async function openBrowserDatabase({ onProgress } = {}) {
   const initSqlJs = window.initSqlJs;
   if (!initSqlJs) throw new Error('SQL.js runtime failed to load');
@@ -402,8 +408,10 @@ export async function openBrowserDatabase({ onProgress } = {}) {
   const resp = await fetch('./assets/taxlaw.db');
   if (!resp.ok) throw new Error(`Failed to load corpus (${resp.status})`);
   const buf = await resp.arrayBuffer();
+  const sha256 = await sha256HexBuffer(buf);
   onProgress?.('Indexing statutory definitions…');
   const db = new LawDatabase(new SQL.Database(new Uint8Array(buf)));
+  db.loadedSha256 = sha256;
   db.getSec2DefinitionsMap();
   return db;
 }

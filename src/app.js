@@ -1,4 +1,4 @@
-import { openBrowserDatabase } from './db.js';
+import { openBrowserDatabase, sha256HexBuffer } from './db.js';
 import { computeWordDiff, formatInrShorthand } from './engines.js';
 import { ICONS } from './icons.js';
 import {
@@ -69,7 +69,8 @@ const state = {
   tools: createInitialToolsState(),
 
   offlineCached: false,
-  showIosInstallHint: false
+  showIosInstallHint: false,
+  otaReadyVersion: null
 };
 
 const appEl = document.getElementById('app');
@@ -191,9 +192,17 @@ function renderHome() {
     </div>
   ` : '';
 
+  const otaBanner = state.otaReadyVersion ? `
+    <div class="ios-banner" style="background:var(--jade-container);color:var(--jade);border-color:color-mix(in srgb,var(--jade) 30%,transparent);">
+      <div><strong>Corpus v${state.otaReadyVersion} Cached Offline</strong> · Reload to switch to updated statutes.</div>
+      <button type="button" class="chip-btn selected" data-action="reload-ota">Reload Now</button>
+    </div>
+  ` : '';
+
   return `
     <div class="shell">
       ${iosBanner}
+      ${otaBanner}
       <div class="masthead">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
           <span class="eyebrow">FINANCE ACT 2026 · OFFLINE CORPUS</span>
@@ -1409,6 +1418,10 @@ appEl.addEventListener('click', async (ev) => {
     render();
     return;
   }
+  if (act === 'reload-ota') {
+    window.location.reload();
+    return;
+  }
 
   if (target.dataset.setTheme) {
     userStore.updateSettings({ theme: target.dataset.setTheme });
@@ -1466,6 +1479,39 @@ async function registerOfflineWorker() {
   }
 }
 
+async function checkPwaCorpusOta() {
+  try {
+    const resp = await fetch(`./corpus_manifest.json?t=${Date.now()}`, { cache: 'no-cache' });
+    if (!resp.ok) return;
+    const manifest = await resp.json();
+    const localSha = state.db?.loadedSha256;
+    if (!localSha || !manifest?.sha256 || manifest.sha256 === localSha) return;
+
+    const dbResp = await fetch(`./assets/taxlaw.db?v=${manifest.dbVersion}&t=${Date.now()}`, { cache: 'reload' });
+    if (!dbResp.ok) return;
+    const buf = await dbResp.arrayBuffer();
+    const sha = await sha256HexBuffer(buf);
+    if (sha !== manifest.sha256) return;
+
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      const targetCaches = keys.filter((k) => k.startsWith('taxlaw-india-'));
+      for (const k of targetCaches) {
+        const cache = await caches.open(k);
+        await cache.put('./assets/taxlaw.db', new Response(buf, {
+          status: 200,
+          headers: { 'Content-Type': 'application/octet-stream' }
+        }));
+      }
+    }
+    state.otaReadyVersion = manifest.dbVersion;
+    if (!state.activeSection && state.tab === 'home') render();
+    showToast(`Corpus v${manifest.dbVersion} updated offline`);
+  } catch {
+    // Offline or network blocked; active cached corpus continues normally
+  }
+}
+
 async function boot() {
   applyThemeAndFontSettings();
   const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -1481,6 +1527,7 @@ async function boot() {
     });
     render();
     registerOfflineWorker();
+    checkPwaCorpusOta();
   } catch (err) {
     appEl.innerHTML = `
       <div class="boot-splash">
