@@ -12,6 +12,7 @@ const DEFAULT_STATE = {
   settings: {
     theme: 'LIGHT', // LIGHT | WHITE | SEPIA | DARK | VANTA
     fontSize: 16,
+    fontFamily: 'SPACE_GROTESK', // SPACE_GROTESK | PLUS_JAKARTA | INTER | APPLE_SYSTEM | LEXEND | LITERATA
     serifBody: false
   }
 };
@@ -21,10 +22,14 @@ function readStore() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return structuredClone(DEFAULT_STATE);
     const parsed = JSON.parse(raw);
+    const mergedSettings = { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) };
+    if (!parsed.settings?.fontFamily && mergedSettings.serifBody) {
+      mergedSettings.fontFamily = 'LITERATA';
+    }
     return {
       ...structuredClone(DEFAULT_STATE),
       ...parsed,
-      settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) }
+      settings: mergedSettings
     };
   } catch {
     return structuredClone(DEFAULT_STATE);

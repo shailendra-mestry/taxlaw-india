@@ -1,4 +1,4 @@
-const CACHE_NAME = 'taxlaw-india-v2.4.0-1796564637';
+const CACHE_NAME = 'taxlaw-india-v2.4.0-1796565115';
 
 const PRECACHE_URLS = [
   './',
@@ -21,6 +21,22 @@ const PRECACHE_URLS = [
   './assets/fonts/space_grotesk_medium.ttf',
   './assets/fonts/space_grotesk_semibold.ttf',
   './assets/fonts/space_grotesk_bold.ttf',
+  './assets/fonts/plus_jakarta_sans_regular.ttf',
+  './assets/fonts/plus_jakarta_sans_medium.ttf',
+  './assets/fonts/plus_jakarta_sans_semibold.ttf',
+  './assets/fonts/plus_jakarta_sans_bold.ttf',
+  './assets/fonts/inter_regular.ttf',
+  './assets/fonts/inter_medium.ttf',
+  './assets/fonts/inter_semibold.ttf',
+  './assets/fonts/inter_bold.ttf',
+  './assets/fonts/lexend_regular.ttf',
+  './assets/fonts/lexend_medium.ttf',
+  './assets/fonts/lexend_semibold.ttf',
+  './assets/fonts/lexend_bold.ttf',
+  './assets/fonts/literata_regular.ttf',
+  './assets/fonts/literata_medium.ttf',
+  './assets/fonts/literata_semibold.ttf',
+  './assets/fonts/literata_bold.ttf',
   './assets/icons/icon.svg',
   './assets/icons/apple-touch-icon-180.png',
   './assets/icons/icon-192.png',

@@ -94,9 +94,20 @@ function showToast(msg) {
   toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
 }
 
+const READING_FONTS = [
+  { id: 'SPACE_GROTESK', name: 'Space Grotesk', sub: 'Geometric Default', css: "'Space Grotesk', -apple-system, sans-serif" },
+  { id: 'PLUS_JAKARTA', name: 'Plus Jakarta', sub: 'Google-Style Sans', css: "'Plus Jakarta Sans', -apple-system, sans-serif" },
+  { id: 'INTER', name: 'Inter', sub: 'Screen Precision', css: "'Inter', -apple-system, sans-serif" },
+  { id: 'APPLE_SYSTEM', name: 'Apple / System', sub: 'SF Pro · Native Sans', css: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif" },
+  { id: 'LEXEND', name: 'Lexend', sub: 'Low-Fatigue Reading', css: "'Lexend', -apple-system, sans-serif" },
+  { id: 'LITERATA', name: 'Literata Serif', sub: 'Book & Statute Serif', css: "'Literata', Georgia, serif" }
+];
+
 function applyThemeAndFontSettings() {
   const s = userStore.getSettings();
   document.documentElement.setAttribute('data-theme', s.theme || 'LIGHT');
+  const resolvedFont = s.fontFamily || (s.serifBody ? 'LITERATA' : 'SPACE_GROTESK');
+  document.documentElement.setAttribute('data-font', resolvedFont);
   document.documentElement.style.setProperty('--reader-font-size', `${s.fontSize || 16}px`);
   const meta = document.getElementById('meta-theme-color');
   if (meta) meta.setAttribute('content', THEME_META_COLOR[s.theme] || '#F6F3EC');
@@ -909,13 +920,18 @@ function renderModals() {
       ['LIGHT', 'Alabaster'], ['WHITE', 'Pure White'], ['SEPIA', 'Warm Sepia'],
       ['DARK', 'OLED Dark'], ['VANTA', 'Vanta Black']
     ];
+    const activeFont = s.fontFamily || (s.serifBody ? 'LITERATA' : 'SPACE_GROTESK');
+    const activeFontObj = READING_FONTS.find((f) => f.id === activeFont) || READING_FONTS[0];
     html += `
       <div class="sheet-backdrop" data-close-modal="1">
         <div class="sheet-panel">
           <div class="sheet-handle" aria-hidden="true"></div>
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-            <strong style="font-size:18px;">Display & Theme</strong>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <strong style="font-size:18px;">Display & Typography</strong>
             <button type="button" class="icon-btn" data-action="close-settings">${ICONS.close}</button>
+          </div>
+          <div class="specimen-preview" style="font-family:${activeFontObj.css};">
+            <span style="font-weight:700;color:var(--secondary);margin-right:6px;">(1)</span>Tax on income up to <span class="tnum">₹12,00,000</span> u/s 156 receives rebate as specified.
           </div>
           <div class="section-label">Reading Theme</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
@@ -923,19 +939,23 @@ function renderModals() {
               <button type="button" class="chip-btn ${s.theme === id ? 'selected' : ''}" data-set-theme="${id}">${label}</button>
             `).join('')}
           </div>
+          <div class="section-label">Reading Font</div>
+          <div class="font-grid">
+            ${READING_FONTS.map((f) => `
+              <button type="button" class="font-card ${activeFont === f.id ? 'selected' : ''}" data-set-font="${f.id}">
+                <span class="font-card-sample" style="font-family:${f.css};">Aa § ₹</span>
+                <span class="font-card-name" style="font-family:${f.css};">${f.name}</span>
+                <span class="font-card-sub">${f.sub}</span>
+              </button>
+            `).join('')}
+          </div>
           <div class="section-label">Text Size (${s.fontSize} pt)</div>
-          <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
+          <div style="display:flex;align-items:center;gap:12px;">
             <button type="button" class="icon-btn" data-font-delta="-1">A−</button>
             <div style="flex:1;height:4px;border-radius:99px;background:var(--surface-var);overflow:hidden;">
               <div style="height:100%;background:var(--primary);width:${((s.fontSize - 13) / 9) * 100}%;"></div>
             </div>
             <button type="button" class="icon-btn" data-font-delta="1">A+</button>
-          </div>
-          <div class="card">
-            <label class="list-row" style="cursor:pointer;">
-              <span style="font-size:14.5px;font-weight:600;">Classical Serif Statute Body</span>
-              <input type="checkbox" id="toggle-serif-body" ${s.serifBody ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--primary);" />
-            </label>
           </div>
         </div>
       </div>
@@ -1674,6 +1694,12 @@ appEl.addEventListener('click', async (ev) => {
 
   if (target.dataset.setTheme) {
     userStore.updateSettings({ theme: target.dataset.setTheme });
+    render();
+    return;
+  }
+  if (target.dataset.setFont) {
+    const nextFont = target.dataset.setFont;
+    userStore.updateSettings({ fontFamily: nextFont, serifBody: nextFont === 'LITERATA' });
     render();
     return;
   }

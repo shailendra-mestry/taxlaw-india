@@ -22,6 +22,102 @@
   font-weight: 700;
   font-display: swap;
 }
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  src: url('./assets/fonts/plus_jakarta_sans_regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  src: url('./assets/fonts/plus_jakarta_sans_medium.ttf') format('truetype');
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  src: url('./assets/fonts/plus_jakarta_sans_semibold.ttf') format('truetype');
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  src: url('./assets/fonts/plus_jakarta_sans_bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter';
+  src: url('./assets/fonts/inter_regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter';
+  src: url('./assets/fonts/inter_medium.ttf') format('truetype');
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter';
+  src: url('./assets/fonts/inter_semibold.ttf') format('truetype');
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter';
+  src: url('./assets/fonts/inter_bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Lexend';
+  src: url('./assets/fonts/lexend_regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Lexend';
+  src: url('./assets/fonts/lexend_medium.ttf') format('truetype');
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Lexend';
+  src: url('./assets/fonts/lexend_semibold.ttf') format('truetype');
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Lexend';
+  src: url('./assets/fonts/lexend_bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Literata';
+  src: url('./assets/fonts/literata_regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Literata';
+  src: url('./assets/fonts/literata_medium.ttf') format('truetype');
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Literata';
+  src: url('./assets/fonts/literata_semibold.ttf') format('truetype');
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Literata';
+  src: url('./assets/fonts/literata_bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
 
 :root,
 html[data-theme='LIGHT'] {
@@ -171,12 +267,32 @@ html[data-theme='VANTA'] {
   -webkit-tap-highlight-color: transparent;
 }
 
+:root,
+html[data-font='SPACE_GROTESK'] {
+  --app-font: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+html[data-font='PLUS_JAKARTA'] {
+  --app-font: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+html[data-font='INTER'] {
+  --app-font: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+html[data-font='APPLE_SYSTEM'] {
+  --app-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', system-ui, 'Segoe UI', Roboto, sans-serif;
+}
+html[data-font='LEXEND'] {
+  --app-font: 'Lexend', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+html[data-font='LITERATA'] {
+  --app-font: 'Literata', Georgia, 'Times New Roman', serif;
+}
+
 html, body {
   margin: 0;
   padding: 0;
   background: var(--bg);
   color: var(--on-bg);
-  font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: var(--app-font, 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif);
   line-height: 1.45;
   min-height: 100%;
   overscroll-behavior-y: contain;
@@ -705,7 +821,57 @@ button, input, select, textarea {
   line-height: 1.58;
 }
 .reader-article.serif {
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: 'Literata', Georgia, 'Times New Roman', serif;
+}
+.font-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.font-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--outline);
+  background: var(--bg);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 90ms ease-out, border-color 150ms ease, background-color 150ms ease;
+}
+.font-card:active { transform: scale(0.97); }
+.font-card.selected {
+  border-color: var(--primary);
+  border-width: 1.5px;
+  background: var(--primary-container);
+}
+.font-card-sample {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--on-bg);
+}
+.font-card.selected .font-card-sample { color: var(--on-primary-container); }
+.font-card-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--on-bg);
+}
+.font-card-sub {
+  font-size: 10.5px;
+  color: var(--on-surface-var);
+}
+.specimen-preview {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--outline);
+  background: var(--bg);
+  margin-bottom: 14px;
+  line-height: 1.48;
+  font-size: var(--reader-font-size, 16px);
 }
 .legal-block {
   padding: 8px 10px;

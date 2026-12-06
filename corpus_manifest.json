@@ -4,7 +4,7 @@
   "sha256": "d40f6eebd097967da9dfc191dae48a56ba804c3af3ac6f9a5853589185337dbd",
   "dbUrl": "https://shailendra-mestry.github.io/taxlaw-india/assets/taxlaw.db",
   "updatedAt": "2026-12-06",
-  "summary": "Fix callout grouping for provisos/explanations, symmetric margins & mobile input widths",
+  "summary": "Add 6-font Readability Typeface Picker (Space Grotesk, Plus Jakarta, Inter, Apple/System, Lexend, Literata Serif)",
   "latestAppVersionCode": 6,
   "latestAppVersionName": "2.4.0",
   "appUpdateUrl": "https://github.com/shailendra-mestry/taxlaw-india"
