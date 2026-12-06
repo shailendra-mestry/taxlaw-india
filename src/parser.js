@@ -49,11 +49,19 @@ export function parseBodyBlocks(body = '') {
     return 2;
   }
 
+  function classifyCalloutKind(trimmedText) {
+    if (/^Provided\s+(?:further\s+|also\s+)?that\b/i.test(trimmedText)) return 'proviso';
+    if (/^Explanation\b/i.test(trimmedText)) return 'explanation';
+    if (/^Illustration[s]?\b/i.test(trimmedText)) return 'illustration';
+    return null;
+  }
+
   function addProseChunk(chunk) {
     const normalized = chunk.replace(INLINE_SUBSECTION_SPLIT_RE, '\n\n');
     for (const rawPara of normalized.split(/\n{2,}/)) {
       const p = rawPara.trim();
       if (!p) continue;
+      const calloutKind = classifyCalloutKind(p);
 
       const afterFn = p.replace(/^\d+[a-z]*\[/, '');
       const subMatch = p.match(/^(?:\d+[A-Za-z\-]*\.\s*)?(?:\d+[a-z]*\[)?\((\d+[A-Za-z]?)\)/);
@@ -72,7 +80,8 @@ export function parseBodyBlocks(body = '') {
           level: 1,
           markerPrefix: clsTok,
           bodyText: compoundMatch[3],
-          subsectionLead: subTag
+          subsectionLead: subTag,
+          calloutKind
         });
         continue;
       }
@@ -87,7 +96,8 @@ export function parseBodyBlocks(body = '') {
           level: 0,
           markerPrefix: null,
           bodyText: p,
-          subsectionLead: null
+          subsectionLead: null,
+          calloutKind
         });
         continue;
       }
@@ -101,7 +111,8 @@ export function parseBodyBlocks(body = '') {
           level: 3,
           markerPrefix: `(${upperMatch[1]})`,
           bodyText: upperMatch[2],
-          subsectionLead: null
+          subsectionLead: null,
+          calloutKind
         });
         continue;
       }
@@ -117,7 +128,8 @@ export function parseBodyBlocks(body = '') {
           level,
           markerPrefix: `(${tokRaw})`,
           bodyText: lowerMatch[2],
-          subsectionLead: null
+          subsectionLead: null,
+          calloutKind
         });
         continue;
       }
@@ -129,7 +141,8 @@ export function parseBodyBlocks(body = '') {
         level: 0,
         markerPrefix: null,
         bodyText: p,
-        subsectionLead: null
+        subsectionLead: null,
+        calloutKind
       });
     }
   }

@@ -3,8 +3,11 @@ import { computeWordDiff, formatInrShorthand } from './engines.js';
 import { ICONS } from './icons.js';
 import {
   animateHeroOdometer,
+  attachActiveClauseTracker,
   attachClauseScrubber,
+  attachHorizontalEdgeFades,
   attachSheetDragToDismiss,
+  formatIndianDigits,
   setupSlidingPill
 } from './motion.js';
 import {
@@ -239,13 +242,23 @@ function renderHome() {
 
       <div class="section-label">Statutory Corpus</div>
       <div class="doc-grid">
-        ${docs.map((d) => `
-          <button type="button" class="doc-card" data-browse-doc="${escapeHtml(d.id)}">
-            <span class="doc-card-tag">${d.sectionCount} provisions · ${d.chapterCount} chapters</span>
-            <span class="doc-card-title">${escapeHtml(d.shortTitle)}</span>
-            <span class="doc-card-sub">${escapeHtml(d.title)}</span>
-          </button>
-        `).join('')}
+        ${docs.map((d) => {
+          const isActiveLaw = d.id === 'act_2025' || d.id === 'rules_2026';
+          const isRules = d.id.startsWith('rules');
+          const wmYear = d.id === 'act_2025' ? '25' : d.id === 'rules_2026' ? '26' : d.id === 'act_1961' ? '61' : '62';
+          const badgeLabel = isActiveLaw ? 'ACTIVE' : 'LEGACY';
+          return `
+            <button type="button" class="doc-card ${isActiveLaw ? 'active-law' : 'legacy-law'} ${isRules ? 'doc-rules' : ''}" data-browse-doc="${escapeHtml(d.id)}">
+              <div class="doc-card-head">
+                <span class="doc-card-tag">${d.sectionCount} provisions · ${d.chapterCount} chapters</span>
+                <span class="doc-card-badge ${isActiveLaw ? 'active' : 'legacy'}">${badgeLabel}</span>
+              </div>
+              <span class="doc-card-title">${escapeHtml(d.shortTitle)}</span>
+              <span class="doc-card-sub">${escapeHtml(d.title)}</span>
+              <span class="doc-card-wm" aria-hidden="true">${wmYear}</span>
+            </button>
+          `;
+        }).join('')}
       </div>
 
       <div class="section-label">Practitioner Workbench</div>
@@ -556,6 +569,9 @@ function renderLegalBlocksHtml(blocks, {
     const leadBadge = blk.subsectionLead
       ? `<div class="subsection-lead-badge">Sub-section ${escapeHtml(blk.subsectionLead)}</div>`
       : '';
+    const calloutBadge = blk.calloutKind
+      ? `<div class="callout-badge ${blk.calloutKind}">${blk.calloutKind}</div>`
+      : '';
 
     const contentHtml = (blk.level >= 1 && blk.markerPrefix)
       ? `<div class="legal-clause-row lvl-${blk.level}">
@@ -573,8 +589,9 @@ function renderLegalBlocksHtml(blocks, {
     ` : '';
 
     return `
-      <div class="legal-block ${isFocused ? 'focused' : ''} ${isHighlighted ? 'highlighted' : ''}"
+      <div class="legal-block ${blk.calloutKind ? `callout-${blk.calloutKind}` : ''} ${isFocused ? 'focused' : ''} ${isHighlighted ? 'highlighted' : ''}"
            data-block-idx="${idx}" ${interactive ? `data-select-block="${idx}"` : ''}>
+        ${calloutBadge}
         ${leadBadge}
         ${contentHtml}
         ${actionBar}
@@ -644,9 +661,9 @@ function renderReader() {
       <h1 style="margin:6px 0 12px;font-size:24px;letter-spacing:-0.02em;line-height:1.2;">${escapeHtml(sec.title)}</h1>
 
       ${anchors.length ? `
-        <div class="h-scroll no-print" style="margin-bottom:14px;">
+        <div class="h-scroll no-print" id="reader-clauses-strip" style="margin-bottom:14px;">
           <span style="font-size:11.5px;font-weight:700;color:var(--on-surface-var);">Clauses</span>
-          ${anchors.map((a) => `<button type="button" class="chip-btn" data-scroll-block="${a.blockIndex}">${escapeHtml(a.label)}</button>`).join('')}
+          ${anchors.map((a) => `<button type="button" class="chip-btn clause-chip" data-scroll-block="${a.blockIndex}">${escapeHtml(a.label)}</button>`).join('')}
         </div>
       ` : ''}
 
@@ -1031,6 +1048,11 @@ function wireMotionAfterRender() {
   if (hero) {
     animateHeroOdometer(hero, activeCalcTicketKey());
   }
+
+  document.querySelectorAll('.h-scroll').forEach((strip) => attachHorizontalEdgeFades(strip));
+  const clausesStrip = document.getElementById('reader-clauses-strip');
+  const blocksHost = document.getElementById('reader-blocks-host');
+  attachActiveClauseTracker(clausesStrip, blocksHost);
 }
 
 window.addEventListener('scroll', updateTopbarScrollChrome, { passive: true });
@@ -1136,11 +1158,26 @@ appEl.addEventListener('input', (ev) => {
   }
   const numPath = t.dataset.numPath;
   if (numPath) {
+    const rawVal = t.value;
+    const caretEnd = t.selectionStart ?? rawVal.length;
+    const digitsAfterCaret = rawVal.slice(caretEnd).replace(/[^\d]/g, '').length;
     const maxAttr = t.dataset.max ? Number(t.dataset.max) : null;
-    setDeepProp(numPath, t.value, { clampMax: maxAttr });
+    setDeepProp(numPath, rawVal, { clampMax: maxAttr });
     const [g, k] = numPath.split('.');
     const val = state.tools[g][k];
-    if (t.value !== String(val)) t.value = String(val);
+    const formatted = t.dataset.format === 'inr' ? formatIndianDigits(val) : String(val);
+    if (t.value !== formatted) {
+      t.value = formatted;
+      if (document.activeElement === t) {
+        let pos = formatted.length;
+        let seen = 0;
+        while (pos > 0 && seen < digitsAfterCaret) {
+          pos -= 1;
+          if (/\d/.test(formatted[pos])) seen += 1;
+        }
+        try { t.setSelectionRange(pos, pos); } catch {}
+      }
+    }
     const sh = document.querySelector(`[data-shorthand="${numPath}"]`);
     if (sh) sh.textContent = formatInrShorthand(val);
     refreshToolsLiveResult();
@@ -1345,7 +1382,7 @@ appEl.addEventListener('click', async (ev) => {
       const next = target.dataset.stepClear ? 0 : cur + Number(target.dataset.stepDelta);
       state.tools[g][k] = next;
       const inp = document.querySelector(`[data-num-path="${path}"]`);
-      if (inp) inp.value = String(next);
+      if (inp) inp.value = inp.dataset.format === 'inr' ? formatIndianDigits(next) : String(next);
       const sh = document.querySelector(`[data-shorthand="${path}"]`);
       if (sh) sh.textContent = formatInrShorthand(next);
       refreshToolsLiveResult();

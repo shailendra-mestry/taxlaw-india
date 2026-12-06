@@ -281,3 +281,89 @@ export function attachClauseScrubber(trackEl, loupeEl, anchorIndices, onJumpIdx)
   trackEl.addEventListener('pointerup', end);
   trackEl.addEventListener('pointercancel', end);
 }
+
+// Dynamic left/right fade masks on horizontal scroll strips (.h-scroll)
+export function attachHorizontalEdgeFades(container) {
+  if (!container) return;
+  const sync = () => {
+    const maxScroll = Math.max(0, container.scrollWidth - container.clientWidth);
+    const left = container.scrollLeft > 4;
+    const right = maxScroll > 6 && container.scrollLeft < maxScroll - 4;
+    container.classList.toggle('fade-left', left);
+    container.classList.toggle('fade-right', right);
+  };
+  sync();
+  requestAnimationFrame(sync);
+  container.addEventListener('scroll', sync, { passive: true });
+}
+
+// Track the active scrolled clause in Reader and sync the Clauses chip rail
+let clauseScrollCleanup = null;
+export function attachActiveClauseTracker(clausesStrip, blocksHost) {
+  if (clauseScrollCleanup) {
+    clauseScrollCleanup();
+    clauseScrollCleanup = null;
+  }
+  if (!clausesStrip || !blocksHost) return;
+  const chips = [...clausesStrip.querySelectorAll('.chip-btn[data-scroll-block]')];
+  if (!chips.length) return;
+
+  const anchorBlocks = chips
+    .map((chip) => ({
+      chip,
+      idx: Number(chip.dataset.scrollBlock),
+      el: blocksHost.querySelector(`[data-block-idx="${chip.dataset.scrollBlock}"]`)
+    }))
+    .filter((entry) => entry.el);
+
+  if (!anchorBlocks.length) return;
+
+  let activeIdx = anchorBlocks[0].idx;
+  const applyActive = (nextIdx, autoReveal = true) => {
+    activeIdx = nextIdx;
+    let activeChip = null;
+    chips.forEach((c) => {
+      const match = Number(c.dataset.scrollBlock) === nextIdx;
+      c.classList.toggle('active-clause', match);
+      if (match) activeChip = c;
+    });
+    if (autoReveal && activeChip) {
+      const cLeft = activeChip.offsetLeft;
+      const cRight = cLeft + activeChip.offsetWidth;
+      const vLeft = clausesStrip.scrollLeft;
+      const vRight = vLeft + clausesStrip.clientWidth;
+      if (cLeft < vLeft + 12) {
+        clausesStrip.scrollTo({ left: Math.max(0, cLeft - 14), behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+      } else if (cRight > vRight - 18) {
+        clausesStrip.scrollTo({ left: Math.max(0, cRight - clausesStrip.clientWidth + 24), behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+      }
+    }
+  };
+
+  applyActive(activeIdx, false);
+
+  let rafPending = false;
+  const onScroll = () => {
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(() => {
+      rafPending = false;
+      const thresholdY = 128;
+      let chosen = anchorBlocks[0].idx;
+      for (const entry of anchorBlocks) {
+        const top = entry.el.getBoundingClientRect().top;
+        if (top <= thresholdY) chosen = entry.idx;
+        else break;
+      }
+      if (chosen !== activeIdx) applyActive(chosen, true);
+    });
+  };
+
+  window.addEventListener('scroll', onScroll, { passive: true });
+  clauseScrollCleanup = () => window.removeEventListener('scroll', onScroll);
+}
+
+export function formatIndianDigits(value) {
+  const n = Math.max(0, Math.round(Number(value) || 0));
+  return n.toLocaleString('en-IN');
+}

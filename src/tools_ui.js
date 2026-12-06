@@ -23,6 +23,7 @@ import {
 } from './engines.js';
 import { recommendItrForm } from './engines.js';
 import { escapeHtml } from './parser.js';
+import { formatIndianDigits } from './motion.js';
 import { ICONS } from './icons.js';
 
 const TOOL_TABS = ['1961 ↔ 2025', 'Calculators', 'Wizards', 'Tax Rates', 'Calendar', 'Forms 2026'];
@@ -108,7 +109,9 @@ export function createInitialToolsState() {
 }
 
 function renderNumRow(group, key, label, value, { unit = '₹', showShorthand = true, max = null } = {}) {
-  const stepChips = unit === '₹'
+  const isInr = unit === '₹';
+  const displayVal = isInr ? formatIndianDigits(value) : value;
+  const stepChips = isInr
     ? `<div class="quick-step-row" data-step-target="${group}.${key}">
          <button type="button" class="step-chip" data-step-delta="100000">+1L</button>
          <button type="button" class="step-chip" data-step-delta="500000">+5L</button>
@@ -122,14 +125,15 @@ function renderNumRow(group, key, label, value, { unit = '₹', showShorthand = 
         <span style="font-size:14.5px;font-weight:500;">${escapeHtml(label)}</span>
         <div class="num-input-box">
           <div class="num-input-wrap">
-            ${unit === '₹' ? '<span style="color:var(--on-surface-var);font-weight:600;">₹</span>' : ''}
-            <input type="text" inputmode="numeric" pattern="[0-9]*"
+            ${isInr ? '<span style="color:var(--on-surface-var);font-weight:600;">₹</span>' : ''}
+            <input type="text" inputmode="numeric" pattern="[0-9,]*"
                    class="num-input" data-num-path="${group}.${key}"
+                   data-format="${isInr ? 'inr' : 'raw'}"
                    ${max !== null ? `data-max="${max}"` : ''}
-                   value="${value}" aria-label="${escapeHtml(label)}" />
+                   value="${displayVal}" aria-label="${escapeHtml(label)}" />
             ${unit !== '₹' ? `<span style="color:var(--on-surface-var);font-size:12px;">${escapeHtml(unit)}</span>` : ''}
           </div>
-          ${showShorthand && unit === '₹' ? `<span class="num-shorthand" data-shorthand="${group}.${key}">${formatInrShorthand(value)}</span>` : ''}
+          ${showShorthand && isInr ? `<span class="num-shorthand" data-shorthand="${group}.${key}">${formatInrShorthand(value)}</span>` : ''}
         </div>
       </div>
       ${stepChips}
@@ -151,7 +155,7 @@ function renderToggleRow(group, key, label, sub, checked) {
 
 function renderBreakdownRow(label, value, emphasis = false) {
   return `
-    <div class="list-row" style="padding:10px 16px;cursor:default;">
+    <div class="list-row ${emphasis ? 'breakdown-emphasis' : ''}" style="padding:10px 16px;cursor:default;">
       <span style="font-size:14px;${emphasis ? 'font-weight:700;' : 'color:var(--on-surface-var);'}">${escapeHtml(label)}</span>
       <span class="tnum" style="font-size:14px;font-weight:${emphasis ? '700' : '600'};">${escapeHtml(value)}</span>
     </div>
@@ -519,7 +523,7 @@ function renderSalaryResultsHtml(s) {
   const betterLabel = diffAbs === 0 ? 'BOTH REGIMES EQUAL' : newWins ? 'NEW REGIME (§ 202) SAVES' : 'OLD REGIME SAVES';
   const summary = `Salary Tax AY 2026-27 · Gross ${formatInr(res.newRegime.grossIncome)} · New ${formatInr(res.newRegime.totalTax)} vs Old ${formatInr(res.oldRegime.totalTax)}`;
   return `
-    <div class="ticket">
+    <div class="ticket ${diffAbs === 0 ? 'tone-brass' : 'tone-jade'}">
       <div class="ticket-eyebrow">${betterLabel}</div>
       <div class="ticket-hero">${diffAbs === 0 ? formatInr(res.newRegime.totalTax) : formatInr(diffAbs)}</div>
       <div class="ticket-sub">New Regime: ${formatInr(res.newRegime.totalTax)} · Old Regime: ${formatInr(res.oldRegime.totalTax)}</div>
@@ -549,7 +553,7 @@ function renderCapGainsResultsHtml(c) {
   const gain = res.grandfatheringBenefitApplied ? res.gainWithIndexation : res.gainWithoutIndexation;
   const summary = `Cap Gains (§ ${res.governingSection}) · Gain ${formatInr(gain)} · Tax ${formatInr(res.totalTax)}`;
   return `
-    <div class="ticket">
+    <div class="ticket tone-brass">
       <div class="ticket-eyebrow">${res.isLongTerm ? 'LTCG' : 'STCG'} · SECTION ${res.governingSection}</div>
       <div class="ticket-hero">${formatInr(res.totalTax)}</div>
       <div class="ticket-sub">Taxable Gain: ${formatInr(gain)} · 4% Cess: ${formatInr(res.cess)}</div>
@@ -575,7 +579,7 @@ function renderExemptionsResultsHtml(e) {
   const res = computeCapGainsExemption(e);
   const summary = `Cap Gains Rollover (§ ${res.primarySection}/85) · Exempt ${formatInr(res.totalExemptGain)} · Tax Saved ${formatInr(res.taxSaved)}`;
   return `
-    <div class="ticket">
+    <div class="ticket ${res.residualTaxableGain === 0 ? 'tone-jade' : 'tone-brass'}">
       <div class="ticket-eyebrow">ROLLOVER TAX SAVED · SEC ${res.primarySection} + 85</div>
       <div class="ticket-hero">${formatInr(res.taxSaved)}</div>
       <div class="ticket-sub">Exempt Gain: ${formatInr(res.totalExemptGain)} · Taxable Residual: ${formatInr(res.residualTaxableGain)}</div>
@@ -614,7 +618,7 @@ function renderAdvTaxResultsHtml(a) {
     ${renderBreakdownRow(`${r.quarterLabel} · ${r.dueDate} (${r.cumulativePct}%)`, `Target ${formatInr(r.targetCumulativeAmount)} · §425: ${formatInr(r.interest425)}`)}
   `).join('');
   return `
-    <div class="ticket">
+    <div class="ticket ${totalIntFee > 0 ? 'tone-verm' : 'tone-jade'}">
       <div class="ticket-eyebrow">ADVANCE TAX · § 408 / 425 / 428</div>
       <div class="ticket-hero">${formatInr(totalIntFee)}</div>
       <div class="ticket-sub">Net Advance Tax: ${formatInr(res.netAdvanceTaxPayable)} · § 425 Int: ${formatInr(res.totalInterest425)}</div>
@@ -637,7 +641,7 @@ function renderPenaltyResultsHtml(p) {
   const res = evaluatePenaltyMatrix(p);
   const summary = `Penalty Exposure §439/448/450/451: ${formatInr(res.totalExposure)} + §35 disallowance ${formatInr(res.tdsDisallowance35)}`;
   return `
-    <div class="ticket">
+    <div class="ticket ${res.totalExposure > 0 ? 'tone-verm' : 'tone-jade'}">
       <div class="ticket-eyebrow">PENALTY EXPOSURE · ${p.isMisreporting ? 'MISREPORTING 200%' : 'UNDER-REPORTING 50%'} (§ 439)</div>
       <div class="ticket-hero">${formatInr(res.totalExposure)}</div>
       <div class="ticket-sub">Plus ${formatInr(res.tdsDisallowance35)} Income Disallowance u/s 35 · § 439: ${formatInr(res.activePenalty439)}</div>
@@ -666,7 +670,7 @@ function renderTdsMatrixResultsHtml(m) {
   const legacySec = e.act1961Ref.split(/[/(]/)[0];
   const summary = `Pay ${formatInr(res.paymentAmount)} -> TDS ${formatInr(res.tdsAmount)} (${res.effectiveRatePct}%, ${e.formNumber})`;
   return `
-    <div class="ticket">
+    <div class="ticket ${m.noPan ? 'tone-verm' : (!res.thresholdCrossed ? 'tone-brass' : 'tone-jade')}">
       <div class="ticket-eyebrow">§ ${escapeHtml(e.act2025Clause)} · OLD ${escapeHtml(e.act1961Ref)} · ${escapeHtml(e.formNumber)}</div>
       <div class="ticket-hero">${formatInr(res.tdsAmount)}</div>
       <div class="ticket-sub">${escapeHtml(e.title)} @ ${res.effectiveRatePct}% · Net Payable: ${formatInr(res.netPayable)}</div>
@@ -693,7 +697,7 @@ function renderDtaaResultsHtml(d) {
   const res = evaluateDtaa(d);
   const summary = `${res.country.countryName} ${res.nature.label} · ${res.effectiveRatePct}% · Tax ${formatInr(res.treatyTax)} (Saved ${formatInr(res.taxSaved)})`;
   return `
-    <div class="ticket">
+    <div class="ticket ${d.hasTrcAndForm10F ? 'tone-jade' : 'tone-verm'}">
       <div class="ticket-eyebrow">${escapeHtml(res.country.countryName)} · ${escapeHtml(res.nature.label)} (${res.effectiveRatePct}%)</div>
       <div class="ticket-hero">${formatInr(res.treatyTax)}</div>
       <div class="ticket-sub">Domestic ${res.domesticRatePct}% (${formatInr(res.domesticTax)}) · Saved: ${formatInr(res.taxSaved)}</div>
@@ -863,7 +867,7 @@ function renderWizardsTab(ts) {
 function renderAuditWizardResultHtml(w) {
   const res = evaluateAuditApplicability(w);
   return `
-    <div class="ticket">
+    <div class="ticket ${res.auditRequired ? 'tone-verm' : 'tone-jade'}">
       <div class="ticket-eyebrow">${res.citedClause} · ${res.applicableThresholdLabel}</div>
       <div class="ticket-hero" style="color:${res.auditRequired ? '#FFACA0' : '#8CF0BF'};">${res.auditRequired ? 'TAX AUDIT REQUIRED' : 'AUDIT NOT MANDATORY'}</div>
       <div class="ticket-sub">${escapeHtml(res.reason)}</div>
@@ -925,7 +929,7 @@ function renderPresumptiveWizardResultHtml(w) {
 function renderLimitationResultHtml(w) {
   const res = computeLimitationDate(w);
   return `
-    <div class="ticket">
+    <div class="ticket ${res.daysRemaining < 0 ? 'tone-verm' : 'tone-jade'}">
       <div class="ticket-eyebrow">STATUTORY DUE DATE · SEC ${res.sectionRef}</div>
       <div class="ticket-hero">${escapeHtml(res.dueDateFormatted)}</div>
       <div class="ticket-sub" style="color:${res.daysRemaining < 0 ? '#FFACA0' : '#8CF0BF'};font-weight:700;">${escapeHtml(res.summary)}</div>

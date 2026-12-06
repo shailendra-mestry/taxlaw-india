@@ -405,9 +405,26 @@ button, input, select, textarea {
   gap: 8px;
   overflow-x: auto;
   scrollbar-width: none;
-  padding: 2px 0 6px;
+  padding: 2px 2px 6px;
 }
 .h-scroll::-webkit-scrollbar { display: none; }
+.h-scroll.fade-right {
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%);
+}
+.h-scroll.fade-left {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 10%, #000 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 10%, #000 100%);
+}
+.h-scroll.fade-left.fade-right {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 10%, #000 88%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 10%, #000 88%, transparent 100%);
+}
+.chip-btn.clause-chip.active-clause {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: var(--primary);
+}
 
 .chip-btn {
   display: inline-flex;
@@ -514,15 +531,65 @@ button, input, select, textarea {
   .doc-grid { grid-template-columns: 1fr; }
 }
 .doc-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 14px;
+  padding: 15px 14px 14px;
   border-radius: 16px;
   border: 1px solid var(--outline);
   background: var(--surface);
   text-align: left;
   cursor: pointer;
+  overflow: hidden;
+}
+.doc-card.active-law {
+  border-top: 2.5px solid var(--primary);
+}
+.doc-card.active-law.doc-rules {
+  border-top-color: var(--secondary);
+}
+.doc-card.legacy-law {
+  background: color-mix(in srgb, var(--surface-var) 52%, var(--surface));
+  border-color: color-mix(in srgb, var(--outline) 80%, transparent);
+}
+.doc-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.doc-card-badge {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.doc-card-badge.active {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+.doc-card.doc-rules .doc-card-badge.active {
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+}
+.doc-card-badge.legacy {
+  background: color-mix(in srgb, var(--surface-var) 85%, transparent);
+  color: var(--on-surface-var);
+}
+.doc-card-wm {
+  position: absolute;
+  right: 10px;
+  bottom: -6px;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  color: color-mix(in srgb, var(--on-bg) 5.5%, transparent);
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
 }
 .doc-card-tag {
   font-size: 10.5px;
@@ -530,6 +597,9 @@ button, input, select, textarea {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--primary);
+}
+.doc-card.legacy-law .doc-card-tag {
+  color: var(--on-surface-var);
 }
 .doc-card-title { font-size: 16px; font-weight: 700; letter-spacing: -0.02em; }
 .doc-card-sub { font-size: 12px; color: var(--on-surface-var); }
@@ -545,6 +615,22 @@ button, input, select, textarea {
   justify-content: center;
   padding: 0 12px;
   pointer-events: none;
+}
+.nav-dock-wrap::before {
+  content: '';
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(108px + env(safe-area-inset-bottom));
+  background: linear-gradient(
+    to top,
+    var(--bg) 28%,
+    color-mix(in srgb, var(--bg) 82%, transparent) 64%,
+    transparent 100%
+  );
+  pointer-events: none;
+  z-index: -1;
 }
 .nav-dock {
   position: relative;
@@ -626,6 +712,40 @@ button, input, select, textarea {
   margin: 0 -10px 8px;
   border-radius: 10px;
   transition: background-color 0.25s ease;
+}
+.legal-block.callout-proviso {
+  border-left: 2.5px solid var(--secondary);
+  border-radius: 0 10px 10px 0;
+  padding: 10px 12px;
+  margin-left: 0;
+  background: color-mix(in srgb, var(--secondary-container) 48%, transparent);
+}
+.legal-block.callout-explanation,
+.legal-block.callout-illustration {
+  border-left: 2.5px solid var(--primary);
+  border-radius: 0 10px 10px 0;
+  padding: 10px 12px;
+  margin-left: 0;
+  background: color-mix(in srgb, var(--primary-container) 45%, transparent);
+}
+.callout-badge {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: 5px;
+  margin-bottom: 5px;
+}
+.callout-badge.proviso {
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+}
+.callout-badge.explanation,
+.callout-badge.illustration {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
 }
 .legal-block.focused {
   background: color-mix(in srgb, var(--primary-container) 78%, transparent);
@@ -845,12 +965,28 @@ button, input, select, textarea {
 
 /* Calculators & Tickets */
 .ticket {
+  position: relative;
+  overflow: hidden;
   background: var(--ticket-bg);
   color: var(--ticket-fg);
   border-radius: 18px;
-  padding: 18px;
-  border: 1px solid rgba(255,255,255,0.08);
+  padding: 18px 18px 18px 21px;
+  border: 1px solid rgba(255,255,255,0.09);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.09), 0 14px 32px rgba(0, 0, 0, 0.16);
 }
+.ticket::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3.5px;
+  background: #E2B857;
+  transition: background-color 220ms ease;
+}
+.ticket.tone-jade::before { background: #36A677; }
+.ticket.tone-brass::before { background: #E2B857; }
+.ticket.tone-verm::before { background: #EB6B4B; }
 .ticket-eyebrow {
   font-size: 10.5px;
   font-weight: 700;
@@ -858,6 +994,8 @@ button, input, select, textarea {
   text-transform: uppercase;
   color: var(--secondary);
 }
+.ticket.tone-jade .ticket-eyebrow { color: #6AD2A4; }
+.ticket.tone-verm .ticket-eyebrow { color: #FF9E8A; }
 .ticket-hero {
   font-size: 30px;
   font-weight: 700;
@@ -866,7 +1004,14 @@ button, input, select, textarea {
   font-variant-numeric: tabular-nums;
 }
 .ticket-sub { font-size: 13px; color: var(--ticket-muted); }
-.ticket-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.ticket-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 13px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(255,255,255,0.16);
+  flex-wrap: wrap;
+}
 .ticket-btn {
   display: inline-flex;
   align-items: center;
@@ -909,9 +1054,21 @@ button, input, select, textarea {
 .num-input-wrap {
   display: flex;
   align-items: center;
-  gap: 4px;
-  border-bottom: 1.5px solid var(--outline);
-  padding-bottom: 3px;
+  gap: 5px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--outline) 80%, transparent);
+  background: color-mix(in srgb, var(--surface-var) 45%, transparent);
+  padding: 5px 10px;
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+.num-input-wrap:focus-within {
+  background: var(--surface);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent);
+}
+.breakdown-emphasis {
+  border-top: 1px dashed var(--outline);
+  background: color-mix(in srgb, var(--surface-var) 38%, transparent);
 }
 .num-input {
   width: 152px;
