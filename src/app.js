@@ -1007,6 +1007,18 @@ appEl.addEventListener('input', (ev) => {
     if (nextList && curList) curList.innerHTML = nextList.innerHTML;
     return;
   }
+  if (t.id === 'tds-query-input') {
+    state.tools.tdsMatrix.query = t.value;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = renderToolsScreen(state.db, state);
+    const nextList = wrap.querySelector('#tds-matrix-list');
+    const curList = document.getElementById('tds-matrix-list');
+    if (nextList && curList) curList.innerHTML = nextList.innerHTML;
+    const nextCount = wrap.querySelector('#tds-matrix-count');
+    const curCount = document.getElementById('tds-matrix-count');
+    if (nextCount && curCount) curCount.textContent = nextCount.textContent;
+    return;
+  }
   const numPath = t.dataset.numPath;
   if (numPath) {
     const maxAttr = t.dataset.max ? Number(t.dataset.max) : null;
@@ -1159,6 +1171,21 @@ appEl.addEventListener('click', async (ev) => {
   }
   if (target.dataset.advSub) {
     state.tools.advSub = target.dataset.advSub;
+    render();
+    return;
+  }
+  if (target.dataset.tdsSub) {
+    state.tools.tdsSub = target.dataset.tdsSub;
+    render();
+    return;
+  }
+  if (target.dataset.tdsCat) {
+    state.tools.tdsMatrix.category = target.dataset.tdsCat;
+    render();
+    return;
+  }
+  if (target.dataset.selectTdsId) {
+    state.tools.tdsMatrix.entryId = target.dataset.selectTdsId;
     render();
     return;
   }

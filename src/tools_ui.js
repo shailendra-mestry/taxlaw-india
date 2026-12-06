@@ -5,6 +5,7 @@ import {
   DTAA_PAYMENT_NATURES,
   NOTICE_PACKS,
   STATUTORY_ACTIONS,
+  TDS_RULE_CATEGORIES,
   computeAdvanceTax,
   computeCapGainsExemption,
   computeCapitalGains,
@@ -15,8 +16,10 @@ import {
   evaluatePenaltyMatrix,
   evaluatePresumptive,
   evaluateResidency,
+  evaluateSec393Tds,
   formatInr,
-  formatInrShorthand
+  formatInrShorthand,
+  searchSec393Tds
 } from './engines.js';
 import { recommendItrForm } from './engines.js';
 import { escapeHtml } from './parser.js';
@@ -45,6 +48,7 @@ export function createInitialToolsState() {
     calcDomain: 'tax', // tax | cap | adv | dtaa
     capSub: 'cg', // cg | exempt
     advSub: 'adv', // adv | pen
+    tdsSub: 'matrix', // matrix | dtaa
     wizardIdx: 0,
     focusedNumericField: null,
 
@@ -83,6 +87,11 @@ export function createInitialToolsState() {
       expenseWithoutTds: 1_000_000, paidToNonResident: false,
       tdsDefaultAmount: 0, cashLoanSec185Amount: 0, cashReceiptSec186Amount: 0,
       showSecondary: false
+    },
+    // Sec 393 TDS Instant Matrix state
+    tdsMatrix: {
+      query: '', category: 'ALL', entryId: 'PROF_6_III_B',
+      paymentAmount: 120_000, priorAnnualPayments: 0, noPan: false
     },
     // DTAA & Form 10F state
     dtaa: {
@@ -190,7 +199,7 @@ export function buildLiveTicketAndResults(ts) {
     if (ts.calcDomain === 'adv') {
       return ts.advSub === 'adv' ? renderAdvTaxResultsHtml(ts.advTax) : renderPenaltyResultsHtml(ts.penalty);
     }
-    return renderDtaaResultsHtml(ts.dtaa);
+    return ts.tdsSub === 'matrix' ? renderTdsMatrixResultsHtml(ts.tdsMatrix) : renderDtaaResultsHtml(ts.dtaa);
   }
   if (ts.tab === 2) {
     if (ts.wizardIdx === 0) return renderAuditWizardResultHtml(ts.auditWiz);
@@ -424,24 +433,75 @@ function renderCalculatorsTab(ts) {
       `;
     }
   } else {
-    const d = ts.dtaa;
-    const countryPills = DTAA_COUNTRIES.map((c) =>
-      `<button type="button" class="chip-btn ${d.isoCode === c.isoCode ? 'selected' : ''}" data-set-choice="dtaa.isoCode:${c.isoCode}">${c.isoCode} · ${c.countryName}</button>`
-    ).join('');
-    const naturePills = DTAA_PAYMENT_NATURES.map((n) =>
-      `<button type="button" class="chip-btn ${d.natureId === n.id ? 'selected' : ''}" data-set-choice="dtaa.natureId:${n.id}">${n.label}</button>`
-    ).join('');
-    inner = `
-      <div id="live-tool-result">${renderDtaaResultsHtml(d)}</div>
-      <div class="section-label">Treaty Country & Payment Nature</div>
-      <div class="h-scroll" style="margin-bottom:8px;">${countryPills}</div>
-      <div class="h-scroll" style="margin-bottom:12px;">${naturePills}</div>
-      <div class="card">
-        ${renderNumRow('dtaa', 'grossRemittance', 'Gross Remittance (INR)', d.grossRemittance)}
-        <div class="inset-divider"></div>
-        ${renderToggleRow('dtaa', 'hasTrcAndForm10F', 'Valid TRC & Form 10F Held', 'Mandatory u/s 159(6) for treaty rate relief', d.hasTrcAndForm10F)}
+    const subSeg = `
+      <div class="h-scroll" style="margin-bottom:12px;">
+        <button type="button" class="chip-btn ${ts.tdsSub === 'matrix' ? 'selected' : ''}" data-tds-sub="matrix">TDS Matrix (393)</button>
+        <button type="button" class="chip-btn ${ts.tdsSub === 'dtaa' ? 'selected' : ''}" data-tds-sub="dtaa">DTAA & Form 10F</button>
       </div>
     `;
+    if (ts.tdsSub === 'matrix') {
+      const m = ts.tdsMatrix;
+      const matches = searchSec393Tds(m.query, m.category);
+      const selected = matches.find((e) => e.id === m.entryId) || searchSec393Tds('', 'ALL').find((e) => e.id === m.entryId) || matches[0];
+      const catChips = TDS_RULE_CATEGORIES.map((c) =>
+        `<button type="button" class="chip-btn ${m.category === c.id ? 'selected' : ''}" data-tds-cat="${c.id}">${escapeHtml(c.label)}</button>`
+      ).join('');
+      const rowsHtml = matches.length ? matches.map((item, idx) => {
+        const isSel = selected && item.id === selected.id;
+        return `
+          ${idx > 0 ? '<div class="inset-divider"></div>' : ''}
+          <button type="button" class="list-row" data-select-tds-id="${item.id}"
+                  style="${isSel ? 'background:color-mix(in srgb,var(--primary-container) 65%,transparent);' : ''}">
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:14.5px;font-weight:${isSel ? '700' : '600'};color:${isSel ? 'var(--primary)' : 'var(--on-bg)'};">${escapeHtml(item.title)}</div>
+              <div style="font-size:11.5px;color:var(--on-surface-var);margin-top:2px;">§ ${escapeHtml(item.act2025Clause)} · Old ${escapeHtml(item.act1961Ref)} · ${escapeHtml(item.thresholdLabel)} · ${escapeHtml(item.formNumber)}</div>
+            </div>
+            <span class="tnum" style="font-weight:700;font-size:15px;color:var(--secondary);">${item.ratePct}%</span>
+          </button>
+        `;
+      }).join('') : `<div style="padding:16px;font-size:13px;color:var(--on-surface-var);">No § 393 rules match "${escapeHtml(m.query)}".</div>`;
+
+      inner = `
+        ${subSeg}
+        <div id="live-tool-result">${renderTdsMatrixResultsHtml(m)}</div>
+        <div class="section-label">Payment & Aggregate Inputs</div>
+        <div class="card">
+          ${renderNumRow('tdsMatrix', 'paymentAmount', 'Current Invoice / Payment', m.paymentAmount)}
+          <div class="inset-divider"></div>
+          ${renderNumRow('tdsMatrix', 'priorAnnualPayments', 'Prior Paid Same Year (Agg.)', m.priorAnnualPayments)}
+          <div class="inset-divider"></div>
+          ${renderToggleRow('tdsMatrix', 'noPan', 'No PAN Furnished (§ 397)', `Higher rate applies (${selected ? selected.noPanRatePct : 20}% u/s 397(2)(b))`, m.noPan)}
+        </div>
+        <div class="section-label" id="tds-matrix-count">§ 393 Instant Matrix (${matches.length} provisions)</div>
+        <div class="search-input-wrap" style="margin-bottom:8px;">
+          <span>${ICONS.search}</span>
+          <input type="search" id="tds-query-input" class="search-input" value="${escapeHtml(m.query)}"
+                 placeholder="Filter: 194J, 194T, rent, goods, contractor…" />
+        </div>
+        <div class="h-scroll" style="margin-bottom:10px;">${catChips}</div>
+        <div class="card" id="tds-matrix-list">${rowsHtml}</div>
+      `;
+    } else {
+      const d = ts.dtaa;
+      const countryPills = DTAA_COUNTRIES.map((c) =>
+        `<button type="button" class="chip-btn ${d.isoCode === c.isoCode ? 'selected' : ''}" data-set-choice="dtaa.isoCode:${c.isoCode}">${c.isoCode} · ${c.countryName}</button>`
+      ).join('');
+      const naturePills = DTAA_PAYMENT_NATURES.map((n) =>
+        `<button type="button" class="chip-btn ${d.natureId === n.id ? 'selected' : ''}" data-set-choice="dtaa.natureId:${n.id}">${n.label}</button>`
+      ).join('');
+      inner = `
+        ${subSeg}
+        <div id="live-tool-result">${renderDtaaResultsHtml(d)}</div>
+        <div class="section-label">Treaty Country & Payment Nature</div>
+        <div class="h-scroll" style="margin-bottom:8px;">${countryPills}</div>
+        <div class="h-scroll" style="margin-bottom:12px;">${naturePills}</div>
+        <div class="card">
+          ${renderNumRow('dtaa', 'grossRemittance', 'Gross Remittance (INR)', d.grossRemittance)}
+          <div class="inset-divider"></div>
+          ${renderToggleRow('dtaa', 'hasTrcAndForm10F', 'Valid TRC & Form 10F Held', 'Mandatory u/s 159(6) for treaty rate relief', d.hasTrcAndForm10F)}
+        </div>
+      `;
+    }
   }
 
   return `
@@ -594,6 +654,35 @@ function renderPenaltyResultsHtml(p) {
       ${renderBreakdownRow('Expense Disallowance (§ 35)', formatInr(res.tdsDisallowance35))}
       <div class="inset-divider"></div>
       ${renderBreakdownRow('Cash Defaults (§ 450 + § 451)', formatInr(res.cashLoanPenalty450 + res.cashReceiptPenalty451))}
+    </div>
+  `;
+}
+
+function renderTdsMatrixResultsHtml(m) {
+  const res = evaluateSec393Tds(m);
+  const e = res.entry;
+  const legacySec = e.act1961Ref.split(/[/(]/)[0];
+  const summary = `Pay ${formatInr(res.paymentAmount)} -> TDS ${formatInr(res.tdsAmount)} (${res.effectiveRatePct}%, ${e.formNumber})`;
+  return `
+    <div class="ticket">
+      <div class="ticket-eyebrow">§ ${escapeHtml(e.act2025Clause)} · OLD ${escapeHtml(e.act1961Ref)} · ${escapeHtml(e.formNumber)}</div>
+      <div class="ticket-hero">${formatInr(res.tdsAmount)}</div>
+      <div class="ticket-sub">${escapeHtml(e.title)} @ ${res.effectiveRatePct}% · Net Payable: ${formatInr(res.netPayable)}</div>
+      <div style="font-size:12px;color:${(!res.thresholdCrossed || m.noPan) ? '#FFACA0' : '#8CF0BF'};margin-top:6px;">${escapeHtml(res.complianceNote)}</div>
+      <div class="ticket-actions">
+        <button type="button" class="ticket-btn" data-save-calc="TDS · ${escapeHtml(e.title)}|§ ${escapeHtml(e.act2025Clause)}|${escapeHtml(summary)}">Save Run</button>
+        <button type="button" class="ticket-btn" data-print-report="1">${ICONS.print} Print / PDF</button>
+        <button type="button" class="ticket-btn" data-open-ref="act_2025:393">§ 393 →</button>
+        <button type="button" class="ticket-btn" data-open-ref="act_2025:397">§ 397 (PAN) →</button>
+        <button type="button" class="ticket-btn" data-open-ref="act_1961:${escapeHtml(legacySec)}">${escapeHtml(legacySec)} (1961) →</button>
+      </div>
+    </div>
+    <div class="card section-gap">
+      ${renderBreakdownRow('Threshold Rule', e.thresholdLabel)}
+      <div class="inset-divider"></div>
+      ${renderBreakdownRow('Taxable TDS Base', formatInr(res.taxableBase))}
+      <div class="inset-divider"></div>
+      ${renderBreakdownRow('Net Payable After TDS', formatInr(res.netPayable), true)}
     </div>
   `;
 }
