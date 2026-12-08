@@ -3,8 +3,8 @@
   "dbSizeBytes": 11882496,
   "sha256": "64790aeb928c3ddc46b182dc0edf5d93b3a0c4987f3d9fc78a745fb308641c3e",
   "dbUrl": "https://shailendra-mestry.github.io/taxlaw-india/assets/taxlaw.db",
-  "updatedAt": "2026-12-07",
-  "summary": "OTA v8: Complete Act 1961 coverage (Sec 149, 214, chapters & omitted ranges) + Rules 2026 Rule 225",
+  "updatedAt": "2026-12-08",
+  "summary": "Release v2.5.0: Bundle 1-3 practitioner tools & typography polish",
   "latestAppVersionCode": 6,
   "latestAppVersionName": "2.4.0",
   "appUpdateUrl": "https://github.com/shailendra-mestry/taxlaw-india"

@@ -849,7 +849,8 @@ export const TDS_RULE_CATEGORIES = [
   { id: 'BUSINESS_PROF', label: 'Business & Prof' },
   { id: 'RENT_PROPERTY', label: 'Rent & Property' },
   { id: 'INTEREST_CAP', label: 'Interest & Capital' },
-  { id: 'CASH_VDA_PARTNER', label: 'Partner, Cash & VDA' }
+  { id: 'CASH_VDA_PARTNER', label: 'Partner, Cash & VDA' },
+  { id: 'TCS_394', label: 'TCS (§ 394)' }
 ];
 
 export const SEC_393_TDS_ENTRIES = [
@@ -876,7 +877,13 @@ export const SEC_393_TDS_ENTRIES = [
   { id: 'VDA_8_VI', title: 'Virtual Digital Asset (Crypto)', category: 'CASH_VDA_PARTNER', act2025Clause: '393(1) Sl. 8(vi)', act1961Ref: '194S', ratePct: 1, noPanRatePct: 20, thresholdRupees: 10_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹10,000 (₹50,000 specified person)', formNumber: 'Form 26QE', searchTags: 'crypto bitcoin nft virtual digital asset vda 194s' },
   { id: 'CASH_WITHDRAW_3_5', title: 'Cash Withdrawal from Bank', category: 'CASH_VDA_PARTNER', act2025Clause: '393(3) Sl. 5', act1961Ref: '194N', ratePct: 2, noPanRatePct: 20, thresholdRupees: 10_000_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'EXCESS_ONLY', thresholdLabel: 'Excess over ₹1 Cr (₹3 Cr Co-op)', formNumber: 'Form 26Q', searchTags: 'cash withdrawal bank post office cooperative 194n' },
   { id: 'LOTTERY_3_1', title: 'Lottery / Crossword / Horse Race', category: 'CASH_VDA_PARTNER', act2025Clause: '393(3) Sl. 1 & 3', act1961Ref: '194B / 194BB', ratePct: 30, noPanRatePct: 30, thresholdRupees: 10_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹10,000 single transaction', formNumber: 'Form 26Q', searchTags: 'lottery betting horse race puzzle winnings 194b 194bb' },
-  { id: 'ONLINE_GAME_3_2', title: 'Online Game Net Winnings', category: 'CASH_VDA_PARTNER', act2025Clause: '393(3) Sl. 2', act1961Ref: '194BA', ratePct: 30, noPanRatePct: 30, thresholdRupees: 0, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: 'Nil (on net winnings)', formNumber: 'Form 26Q', searchTags: 'online gaming fantasy poker esports 194ba' }
+  { id: 'ONLINE_GAME_3_2', title: 'Online Game Net Winnings', category: 'CASH_VDA_PARTNER', act2025Clause: '393(3) Sl. 2', act1961Ref: '194BA', ratePct: 30, noPanRatePct: 30, thresholdRupees: 0, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: 'Nil (on net winnings)', formNumber: 'Form 26Q', searchTags: 'online gaming fantasy poker esports 194ba' },
+  { id: 'TCS_LRS_EDU_MED_7A', title: 'TCS · LRS Edu / Medical (> ₹10L)', category: 'TCS_394', isTcs: true, act2025Clause: '394(1) Sl. 7(a)', act1961Ref: '206C(1G)(i)', ratePct: 2, noPanRatePct: 5, thresholdRupees: 1_000_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'EXCESS_ONLY', thresholdLabel: 'Excess over ₹10,00,000 (0% if edu loan u/s 129)', formNumber: 'Form 27EQ', searchTags: 'tcs lrs forex remittance education medical 206c 1g 394' },
+  { id: 'TCS_LRS_OTHER_7B', title: 'TCS · LRS Other Purposes (> ₹10L)', category: 'TCS_394', isTcs: true, act2025Clause: '394(1) Sl. 7(b)', act1961Ref: '206C(1G)(ii)', ratePct: 20, noPanRatePct: 20, thresholdRupees: 1_000_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'EXCESS_ONLY', thresholdLabel: 'Excess over ₹10,00,000 / tax year', formNumber: 'Form 27EQ', searchTags: 'tcs lrs forex remittance investment gift foreign 206c 1g 394' },
+  { id: 'TCS_OVERSEAS_TOUR_8', title: 'TCS · Overseas Tour Package', category: 'TCS_394', isTcs: true, act2025Clause: '394(1) Sl. 8', act1961Ref: '206C(1G)(b)', ratePct: 2, noPanRatePct: 5, thresholdRupees: 0, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: 'Nil threshold (2% flat u/s 394(1) Sl. 8)', formNumber: 'Form 27EQ', searchTags: 'tcs overseas tour holiday package travel forex 206c 394' },
+  { id: 'TCS_MOTOR_VEH_6A', title: 'TCS · Motor Vehicle / Luxury Goods', category: 'TCS_394', isTcs: true, act2025Clause: '394(1) Sl. 6(a)', act1961Ref: '206C(1F)', ratePct: 1, noPanRatePct: 5, thresholdRupees: 1_000_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: 'Exceeding ₹10,00,000 per vehicle/item', formNumber: 'Form 27EQ', searchTags: 'tcs car motor vehicle luxury goods 206c 1f 394' },
+  { id: 'TCS_SCRAP_MINERAL_4', title: 'TCS · Scrap / Timber / Minerals', category: 'TCS_394', isTcs: true, act2025Clause: '394(1) Sl. 3–5', act1961Ref: '206C(1)', ratePct: 2, noPanRatePct: 5, thresholdRupees: 0, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: 'Nil (exempt if Form 27C mfg u/s 394(2))', formNumber: 'Form 27EQ', searchTags: 'tcs scrap timber tendu coal iron ore minerals 206c 394' },
+  { id: 'TCS_LIQUOR_PARKING_1_9', title: 'TCS · Liquor / Parking / Toll / Quarry', category: 'TCS_394', isTcs: true, act2025Clause: '394(1) Sl. 1 & 9', act1961Ref: '206C(1)/(1C)', ratePct: 2, noPanRatePct: 5, thresholdRupees: 0, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: 'Nil (debit or receipt earlier)', formNumber: 'Form 27EQ', searchTags: 'tcs liquor alcohol parking toll plaza mine quarry 206c 394' }
 ];
 
 export function searchSec393Tds(query = '', category = 'ALL') {
@@ -919,26 +926,584 @@ export function evaluateSec393Tds({ entryId = 'PROF_6_III_B', paymentAmount = 12
     taxableBase = crossed ? pay : 0;
   }
 
+  const isTcs = !!entry.isTcs || entry.act2025Clause.startsWith('394');
+  const taxTag = isTcs ? 'TCS' : 'TDS';
   const tdsAmount = Math.round((taxableBase * effRate) / 100);
   const complianceNote = pay === 0
-    ? 'Enter invoice or remittance amount to compute TDS.'
+    ? `Enter invoice or remittance amount to compute ${taxTag}.`
     : !crossed
-      ? `Below ${entry.thresholdLabel} threshold — verify annual aggregate before skipping TDS.`
+      ? `Below ${entry.thresholdLabel} threshold — verify annual aggregate before skipping ${taxTag}.`
       : noPan
-        ? `Sec 397(2)(b) No-PAN higher rate (${entry.noPanRatePct}%) applied.`
+        ? isTcs
+          ? `Sec 397(2)(b)(ii) No-PAN TCS higher rate (${entry.noPanRatePct}% — 2× rate or 5%, max 20%) applied.`
+          : `Sec 397(2)(b) No-PAN higher rate (${entry.noPanRatePct}%) applied.`
         : entry.thresholdMode === 'EXCESS_ONLY'
-          ? `Deducted on ${formatInr(taxableBase)} exceeding ${formatInr(entry.thresholdRupees)} threshold.`
-          : `Threshold crossed (${entry.thresholdLabel}); TDS applies on full ${formatInr(pay)} u/s ${entry.act2025Clause}.`;
+          ? `${taxTag} applied on ${formatInr(taxableBase)} exceeding ${formatInr(entry.thresholdRupees)} threshold.`
+          : `Threshold crossed (${entry.thresholdLabel}); ${taxTag} applies on full ${formatInr(pay)} u/s ${entry.act2025Clause}.`;
 
   return {
     entry,
+    isTcs,
     paymentAmount: pay,
     priorAnnualPayments: prior,
     effectiveRatePct: effRate,
     taxableBase,
     tdsAmount,
-    netPayable: Math.max(0, pay - tdsAmount),
+    netPayable: isTcs ? pay + tdsAmount : Math.max(0, pay - tdsAmount),
     thresholdCrossed: crossed,
     complianceNote
   };
+}
+
+// ---------------- 5A. Partnership Firm / LLP Remuneration & Interest Cap (Sec 35(e)) ----------------
+
+export function computeFirmRemuneration(rawInput = {}) {
+  const input = {
+    profitBeforePartnerPayout: 1_500_000,
+    isBookLoss: false,
+    partnerCapital: 2_000_000,
+    interestRatePct: 12,
+    actualRemuneration: 900_000,
+    deedAuthorised: true,
+    allWorkingPartners: true,
+    ...rawInput
+  };
+
+  const basePnl = Math.max(0, Number(input.profitBeforePartnerPayout) || 0);
+  const signedProfitBeforePayout = input.isBookLoss ? -basePnl : basePnl;
+  const capital = Math.max(0, Number(input.partnerCapital) || 0);
+  const ratePct = Math.max(0, Number(input.interestRatePct) || 0);
+  const actualRem = Math.max(0, Number(input.actualRemuneration) || 0);
+
+  const actualInterest = Math.round(capital * (ratePct / 100));
+  const allowableInterest = input.deedAuthorised
+    ? Math.round(capital * (Math.min(12, ratePct) / 100))
+    : 0;
+  const disallowedInterest = Math.max(0, actualInterest - allowableInterest);
+
+  // Sec 35(e) Book Profit: net profit per Ch IV-D before partner remuneration (after allowable <= 12% interest)
+  const bookProfit = signedProfitBeforePayout - allowableInterest;
+
+  let maxAllowableRemuneration = 0;
+  if (input.deedAuthorised && input.allWorkingPartners) {
+    if (bookProfit <= 0) {
+      maxAllowableRemuneration = 300_000;
+    } else {
+      const slab1Base = Math.min(bookProfit, 600_000);
+      const slab1Cap = Math.max(300_000, Math.round(slab1Base * 0.90));
+      const slab2Base = Math.max(0, bookProfit - 600_000);
+      const slab2Cap = Math.round(slab2Base * 0.60);
+      maxAllowableRemuneration = slab1Cap + slab2Cap;
+    }
+  }
+
+  const allowableRemuneration = Math.min(actualRem, maxAllowableRemuneration);
+  const disallowedRemuneration = Math.max(0, actualRem - allowableRemuneration);
+  const totalDisallowed35e = disallowedInterest + disallowedRemuneration;
+
+  const firmTaxableIncome = Math.max(0, bookProfit - allowableRemuneration);
+  const baseTax = Math.round(firmTaxableIncome * 0.30);
+  const surcharge = firmTaxableIncome > 10_000_000
+    ? Math.max(0, Math.min(
+      Math.round(baseTax * 0.12),
+      (3_000_000 + (firmTaxableIncome - 10_000_000)) - baseTax
+    ))
+    : 0;
+  const cess = Math.round((baseTax + surcharge) * 0.04);
+  const firmTotalTax = baseTax + surcharge + cess;
+
+  // Sec 393(3) Sl. 7 (legacy 194T): 10% TDS when aggregate partner payouts exceed ₹20,000
+  const grossPartnerPayout = actualInterest + actualRem;
+  const tds194TEstimate = grossPartnerPayout > 20_000 ? Math.round(grossPartnerPayout * 0.10) : 0;
+
+  const advisoryNote = !input.deedAuthorised
+    ? 'Partnership deed authorisation is mandatory u/s 35(e)(ii); otherwise entire partner interest & salary is disallowed.'
+    : !input.allWorkingPartners
+      ? 'Remuneration paid to non-working partners is 100% disallowed u/s 35(e)(i).'
+      : 'Act 2025 § 35(e) sets 90% limit on first ₹6,00,000 book profit (min ₹3,00,000) and 60% on balance; interest capped at 12% p.a.';
+
+  return {
+    bookProfit,
+    actualInterest,
+    allowableInterest,
+    disallowedInterest,
+    maxAllowableRemuneration,
+    allowableRemuneration,
+    disallowedRemuneration,
+    totalDisallowed35e,
+    firmTaxableIncome,
+    baseTax,
+    surcharge,
+    cess,
+    firmTotalTax,
+    grossPartnerPayout,
+    tds194TEstimate,
+    advisoryNote
+  };
+}
+
+// ---------------- 5B. Block-of-Assets WDV Depreciation Calculator (Sec 33 & Rule 25 Appendix I) ----------------
+
+export const DEPRECIATION_ASSET_BLOCKS = [
+  { id: 'PLANT_15', label: 'Plant & Cars (15%)', ratePct: 15, additionalEligible: true, ruleNote: 'Appendix I Part A III(1)–(2)' },
+  { id: 'COMPUTERS_40', label: 'Computers & SW (40%)', ratePct: 40, additionalEligible: false, ruleNote: 'Appendix I Part A III(8)' },
+  { id: 'BUILDINGS_10', label: 'Commercial Bldg (10%)', ratePct: 10, additionalEligible: false, ruleNote: 'Appendix I Part A I(2)' },
+  { id: 'BUILDINGS_5', label: 'Residential Bldg (5%)', ratePct: 5, additionalEligible: false, ruleNote: 'Appendix I Part A I(1)' },
+  { id: 'FURNITURE_10', label: 'Furniture & Elec (10%)', ratePct: 10, additionalEligible: false, ruleNote: 'Appendix I Part A II' },
+  { id: 'VEHICLES_HIRE_30', label: 'Hire Buses / Moulds (30%)', ratePct: 30, additionalEligible: false, ruleNote: 'Appendix I Part A III(3)' },
+  { id: 'INTANGIBLE_25', label: 'Intangibles (25%)', ratePct: 25, additionalEligible: false, ruleNote: 'Appendix I Part B (excl. Goodwill)' },
+  { id: 'TEMP_40', label: 'Temp Struct / Books (40%)', ratePct: 40, additionalEligible: false, ruleNote: 'Appendix I Part A I(4) / III(8)' }
+];
+
+export function computeBlockDepreciation(rawInput = {}) {
+  const input = {
+    blockId: 'PLANT_15',
+    openingWdv: 2_000_000,
+    additionsFullYear: 600_000,
+    additionsHalfYear: 400_000,
+    disposalProceeds: 0,
+    isConcessionalRegime: true,
+    claimAdditionalDep: false,
+    allAssetsSold: false,
+    ...rawInput
+  };
+
+  const block = DEPRECIATION_ASSET_BLOCKS.find((b) => b.id === input.blockId) || DEPRECIATION_ASSET_BLOCKS[0];
+  const opening = Math.max(0, Number(input.openingWdv) || 0);
+  const addFull = Math.max(0, Number(input.additionsFullYear) || 0);
+  const addHalf = Math.max(0, Number(input.additionsHalfYear) || 0);
+  const sale = Math.max(0, Number(input.disposalProceeds) || 0);
+
+  const grossBlock = opening + addFull + addHalf;
+  const netBlockBeforeDep = Math.max(0, grossBlock - sale);
+  const stcgOnBlockDepletion = Math.max(0, sale - grossBlock);
+
+  // Rule 25(2) caps depreciation rate at 40% for Sec 202 / 199 / 200 / 201 / 203 / 204 concessional regimes
+  const effectiveRatePct = input.isConcessionalRegime ? Math.min(40, block.ratePct) : block.ratePct;
+
+  let halfRateBase = 0;
+  let fullRateBase = 0;
+  let normalDepFull = 0;
+  let normalDepHalf = 0;
+  let normalDepreciation = 0;
+
+  if (!input.allAssetsSold && netBlockBeforeDep > 0) {
+    halfRateBase = Math.min(netBlockBeforeDep, addHalf);
+    fullRateBase = Math.max(0, netBlockBeforeDep - halfRateBase);
+    normalDepFull = Math.round(fullRateBase * (effectiveRatePct / 100));
+    normalDepHalf = Math.round(halfRateBase * (effectiveRatePct / 200));
+    normalDepreciation = normalDepFull + normalDepHalf;
+  }
+
+  let additionalDep = 0;
+  let additionalDepDeferredNextYear = 0;
+  const addlPermitted = input.claimAdditionalDep && !input.isConcessionalRegime && !input.allAssetsSold && block.additionalEligible;
+  if (addlPermitted && netBlockBeforeDep > normalDepreciation) {
+    const eligibleFullCost = Math.min(fullRateBase, addFull);
+    const eligibleHalfCost = Math.min(halfRateBase, addHalf);
+    const rawAddl = Math.round(eligibleFullCost * 0.20) + Math.round(eligibleHalfCost * 0.10);
+    additionalDep = Math.min(Math.max(0, netBlockBeforeDep - normalDepreciation), rawAddl);
+    additionalDepDeferredNextYear = Math.round(eligibleHalfCost * 0.10);
+  }
+
+  const totalDepreciation = normalDepreciation + additionalDep;
+  const closingWdv = input.allAssetsSold ? 0 : Math.max(0, netBlockBeforeDep - totalDepreciation);
+  const stclOnEmptyBlock = (input.allAssetsSold && netBlockBeforeDep > 0) ? netBlockBeforeDep : 0;
+
+  const advisoryNote = stcgOnBlockDepletion > 0
+    ? 'Disposal proceeds exceed Opening WDV + Additions; surplus is Short-Term Capital Gain u/s 74 (legacy § 50).'
+    : input.allAssetsSold && stclOnEmptyBlock > 0
+      ? 'All assets in block transferred; unabsorbed WDV shortfall is Short-Term Capital Loss u/s 74.'
+      : input.isConcessionalRegime
+        ? 'New/Concessional regime (§ 202) caps rates at 40% (Rule 25(2)) and bars § 33(8) additional depreciation (§ 202(2)(a)(vi)).'
+        : addHalf > 0
+          ? 'Sec 33(4): Additions put to use < 180 days receive 50% of normal rate (and 10% additional dep deferred u/s 33(9)(b)).'
+          : `${block.ruleNote} applied at ${effectiveRatePct}% WDV rate.`;
+
+  return {
+    block,
+    effectiveRatePct,
+    grossBlock,
+    netBlockBeforeDep,
+    fullRateBase,
+    halfRateBase,
+    normalDepFull,
+    normalDepHalf,
+    normalDepreciation,
+    additionalDep,
+    additionalDepDeferredNextYear,
+    totalDepreciation,
+    closingWdv,
+    stcgOnBlockDepletion,
+    stclOnEmptyBlock,
+    advisoryNote
+  };
+}
+
+// ---------------- 5C. House Property & Co-Owner Split Calculator (Sec 20–22 & Sec 109) ----------------
+
+export function computeHouseProperty(rawInput = {}) {
+  const input = {
+    occupancyType: 'SELF_OCCUPIED', // 'SELF_OCCUPIED' | 'LET_OUT'
+    grossAnnualRent: 480_000,
+    municipalTaxesPaid: 24_000,
+    annualLoanInterest: 240_000,
+    preConstructionTotalInterest: 0,
+    within5YrAcquisitionCap: true,
+    coOwnerSharePct: 100,
+    ...rawInput
+  };
+
+  const sharePct = Math.min(100, Math.max(1, Number(input.coOwnerSharePct) || 100));
+  const share = sharePct / 100;
+  const isSelfOccupied = input.occupancyType === 'SELF_OCCUPIED';
+
+  const preConFifth = Math.round((Math.max(0, Number(input.preConstructionTotalInterest) || 0)) / 5);
+  const shareInterest = Math.round((Math.max(0, Number(input.annualLoanInterest) || 0) + preConFifth) * share);
+
+  let shareGav = 0;
+  let shareMunicipalTax = 0;
+  let netAnnualValue = 0;
+  let stdDeduction30 = 0;
+  let oldInterestAllowed = 0;
+  let newInterestAllowed = 0;
+
+  if (isSelfOccupied) {
+    const soCap = input.within5YrAcquisitionCap ? 200_000 : 30_000;
+    oldInterestAllowed = Math.min(shareInterest, soCap);
+    newInterestAllowed = 0; // Sec 202(2)(a)(v) disallows Sec 22(1)(b) interest on Sec 21(6) self-occupied property
+  } else {
+    shareGav = Math.round(Math.max(0, Number(input.grossAnnualRent) || 0) * share);
+    shareMunicipalTax = Math.round(Math.max(0, Number(input.municipalTaxesPaid) || 0) * share);
+    netAnnualValue = Math.max(0, shareGav - shareMunicipalTax);
+    stdDeduction30 = Math.round(netAnnualValue * 0.30);
+    oldInterestAllowed = shareInterest;
+    newInterestAllowed = shareInterest;
+  }
+
+  const oldTaxableHpIncome = netAnnualValue - stdDeduction30 - oldInterestAllowed;
+  const newTaxableHpIncome = netAnnualValue - stdDeduction30 - newInterestAllowed;
+
+  const oldInterHeadSetOff = oldTaxableHpIncome < 0 ? Math.min(Math.abs(oldTaxableHpIncome), 200_000) : 0;
+  const oldCarryForward110 = oldTaxableHpIncome < 0 ? Math.max(0, Math.abs(oldTaxableHpIncome) - 200_000) : 0;
+
+  // Sec 202(2)(b)(ii) prohibits cross-head set-off of House Property loss under New Regime
+  const newInterHeadSetOff = 0;
+  const newDisallowedLossImpact = newTaxableHpIncome < 0 ? Math.abs(newTaxableHpIncome) : 0;
+
+  const advisoryNote = isSelfOccupied
+    ? `Sec 21(6)–(7): Up to 2 houses may be claimed nil NAV. Old Regime allows ${formatInr(oldInterestAllowed)} interest deduction; New Regime (§ 202(2)(a)(v)) allows ₹0.`
+    : newTaxableHpIncome < 0
+      ? 'Let-out interest is deductible u/s 22(1)(b), but New Regime (§ 202(2)(b)(ii)) bars cross-head HP loss set-off against Salary/Business; Old Regime allows up to ₹2,00,000 u/s 109(1)(b).'
+      : '30% standard deduction u/s 22(1)(a) and borrowed capital interest u/s 22(1)(b) both apply cleanly for let-out properties under either regime.';
+
+  return {
+    isSelfOccupied,
+    sharePct,
+    shareGav,
+    shareMunicipalTax,
+    netAnnualValue,
+    stdDeduction30,
+    preConFifth,
+    shareInterest,
+    oldInterestAllowed,
+    newInterestAllowed,
+    oldTaxableHpIncome,
+    newTaxableHpIncome,
+    oldInterHeadSetOff,
+    oldCarryForward110,
+    newInterHeadSetOff,
+    newDisallowedLossImpact,
+    advisoryNote
+  };
+}
+
+// ---------------- 7A. Loss Set-Off & Carry-Forward Sequencer (Sec 108–115 & Sec 194) ----------------
+
+export function evaluateLossSetOff(rawInput = {}) {
+  const input = {
+    salaryIncome: 1_200_000,
+    hpIncome: 0,
+    businessProfit: 400_000,
+    speculativeProfit: 0,
+    stcgIncome: 150_000,
+    ltcgIncome: 300_000,
+    hpLoss: 250_000,
+    businessLoss: 500_000,
+    speculativeLoss: 80_000,
+    stclLoss: 200_000,
+    ltclLoss: 120_000,
+    vdaLoss: 50_000,
+    isNewRegime: false,
+    filedOnTime: true,
+    ...rawInput
+  };
+
+  let remSalary = Math.max(0, Number(input.salaryIncome) || 0);
+  let remHp = Math.max(0, Number(input.hpIncome) || 0);
+  let remBiz = Math.max(0, Number(input.businessProfit) || 0);
+  let remSpec = Math.max(0, Number(input.speculativeProfit) || 0);
+  let remStcg = Math.max(0, Number(input.stcgIncome) || 0);
+  let remLtcg = Math.max(0, Number(input.ltcgIncome) || 0);
+
+  const hpLossIn = Math.max(0, Number(input.hpLoss) || 0);
+  const bizLossIn = Math.max(0, Number(input.businessLoss) || 0);
+  const specLossIn = Math.max(0, Number(input.speculativeLoss) || 0);
+  const stclIn = Math.max(0, Number(input.stclLoss) || 0);
+  const ltclIn = Math.max(0, Number(input.ltclLoss) || 0);
+  const vdaLapsed = Math.max(0, Number(input.vdaLoss) || 0);
+
+  let setOffTotal = 0;
+
+  // 1. House Property intra-head (§ 108)
+  const hpIntra = Math.min(hpLossIn, remHp);
+  remHp -= hpIntra;
+  const hpAfterIntra = hpLossIn - hpIntra;
+  setOffTotal += hpIntra;
+
+  // 2. Speculation loss (§ 113): only against speculation profit
+  const specIntra = Math.min(specLossIn, remSpec);
+  remSpec -= specIntra;
+  const specCfRaw = specLossIn - specIntra;
+  setOffTotal += specIntra;
+
+  // 3. Normal business loss (§ 108 + § 109(1)(a)): against business, spec profit, HP, STCG, LTCG (NOT Salary!)
+  const bizVsBiz = Math.min(bizLossIn, remBiz);
+  remBiz -= bizVsBiz;
+  let bizLeft = bizLossIn - bizVsBiz;
+  const bizVsSpec = Math.min(bizLeft, remSpec);
+  remSpec -= bizVsSpec;
+  bizLeft -= bizVsSpec;
+
+  // 4. Capital Gains intra-head (§ 108(2)): LTCL -> LTCG first; STCL -> STCG then LTCG
+  const ltclVsLtcg = Math.min(ltclIn, remLtcg);
+  remLtcg -= ltclVsLtcg;
+  const ltclCfRaw = ltclIn - ltclVsLtcg;
+
+  const stclVsStcg = Math.min(stclIn, remStcg);
+  remStcg -= stclVsStcg;
+  let stclLeft = stclIn - stclVsStcg;
+  const stclVsLtcg = Math.min(stclLeft, remLtcg);
+  remLtcg -= stclVsLtcg;
+  stclLeft -= stclVsLtcg;
+  const stclCfRaw = stclLeft;
+  setOffTotal += bizVsBiz + bizVsSpec + ltclVsLtcg + stclVsStcg + stclVsLtcg;
+
+  // 5. Business loss inter-head (§ 109(1)(a)): HP, STCG, LTCG (Salary immune)
+  const bizVsHp = Math.min(bizLeft, remHp);
+  remHp -= bizVsHp;
+  bizLeft -= bizVsHp;
+  const bizVsStcg = Math.min(bizLeft, remStcg);
+  remStcg -= bizVsStcg;
+  bizLeft -= bizVsStcg;
+  const bizVsLtcg = Math.min(bizLeft, remLtcg);
+  remLtcg -= bizVsLtcg;
+  bizLeft -= bizVsLtcg;
+  const bizCfRaw = bizLeft;
+  setOffTotal += bizVsHp + bizVsStcg + bizVsLtcg;
+
+  // 6. House Property inter-head (§ 109(1)(b) vs § 202(2)(b)(ii))
+  let hpInterHead = 0;
+  if (!input.isNewRegime && hpAfterIntra > 0) {
+    let cap = Math.min(hpAfterIntra, 200_000);
+    for (const [val, apply] of [
+      [remSalary, (d) => { remSalary -= d; }],
+      [remHp, (d) => { remHp -= d; }],
+      [remBiz, (d) => { remBiz -= d; }],
+      [remSpec, (d) => { remSpec -= d; }],
+      [remStcg, (d) => { remStcg -= d; }],
+      [remLtcg, (d) => { remLtcg -= d; }]
+    ]) {
+      const used = Math.min(cap, val);
+      if (used > 0) {
+        apply(used);
+        cap -= used;
+        hpInterHead += used;
+      }
+    }
+  }
+  setOffTotal += hpInterHead;
+  const hpCarryForward = hpAfterIntra - hpInterHead; // § 110 allows 8 yrs even if filed belated
+
+  const dueDateValid = !!input.filedOnTime;
+  const bizCarryForward = dueDateValid ? bizCfRaw : 0;
+  const specCarryForward = dueDateValid ? specCfRaw : 0;
+  const stclCarryForward = dueDateValid ? stclCfRaw : 0;
+  const ltclCarryForward = dueDateValid ? ltclCfRaw : 0;
+  const totalCarryForward = hpCarryForward + bizCarryForward + specCarryForward + stclCarryForward + ltclCarryForward;
+  const belatedForfeited = dueDateValid ? 0 : (bizCfRaw + specCfRaw + stclCfRaw + ltclCfRaw);
+
+  const postSetOffIncome = remSalary + remHp + remBiz + remSpec + remStcg + remLtcg;
+  const advisoryParts = [];
+  if (input.isNewRegime && hpAfterIntra > 0) {
+    advisoryParts.push('New Regime (§ 202(2)(b)(ii)) blocks cross-head HP loss set-off against Salary/Business.');
+  } else if (!input.isNewRegime && hpAfterIntra > 200_000) {
+    advisoryParts.push('Cross-head HP loss capped at ₹2,00,000 u/s 109(1)(b); excess carried forward 8 yrs u/s 110.');
+  }
+  if (!dueDateValid && belatedForfeited > 0) {
+    advisoryParts.push(`Belated ITR forfeits ${formatInr(belatedForfeited)} in Business/Spec/Capital loss carry-forward (§ 111–113); HP loss (§ 110) survives.`);
+  }
+  if (vdaLapsed > 0) {
+    advisoryParts.push(`VDA/Crypto loss of ${formatInr(vdaLapsed)} permanently lapses u/s 194 Sl. No. 4 (cannot set off or carry forward).`);
+  }
+  if (bizLossIn > 0 && remSalary > 0) {
+    advisoryParts.push('Business loss cannot set off against Salary u/s 109(1)(a).');
+  }
+
+  return {
+    postSetOffIncome,
+    setOffTotal,
+    hpInterHead,
+    hpCarryForward,
+    bizCarryForward,
+    specCarryForward,
+    stclCarryForward,
+    ltclCarryForward,
+    totalCarryForward,
+    belatedForfeited,
+    vdaLapsed,
+    remSalary,
+    remCgNet: remStcg + remLtcg,
+    remBizNet: remBiz + remSpec,
+    advisoryNote: advisoryParts.join(' ') || 'Losses sequenced as per § 108–115 priority order.'
+  };
+}
+
+// ---------------- 7B. Pre-Audit Disallowance & Cash Red-Flag Scanner (Sec 35–37, 185–187) ----------------
+
+export function evaluatePreAuditRedFlags(rawInput = {}) {
+  const input = {
+    cashExpenseSingleDay: 18_000,
+    isTransportPayment: false,
+    msmeOverduePayable: 125_000,
+    statDuesUnpaidAfterItr: 0,
+    cashLoanSec185: 0,
+    cashReceiptSec186: 0,
+    expenseWithoutTds35: 0,
+    paidToNonResident: false,
+    ...rawInput
+  };
+
+  const cashExpAmt = Math.max(0, Number(input.cashExpenseSingleDay) || 0);
+  const cashExpLimit = input.isTransportPayment ? 35_000 : 10_000;
+  const cashExpenseDisallowed36 = cashExpAmt > cashExpLimit ? cashExpAmt : 0;
+
+  const msmeDisallowed37 = Math.max(0, Number(input.msmeOverduePayable) || 0);
+  const statDuesDisallowed37 = Math.max(0, Number(input.statDuesUnpaidAfterItr) || 0);
+
+  const rawTdsExp = Math.max(0, Number(input.expenseWithoutTds35) || 0);
+  const tdsDisallowed35 = input.paidToNonResident ? rawTdsExp : Math.round(rawTdsExp * 0.30);
+
+  const cashLoanAmt = Math.max(0, Number(input.cashLoanSec185) || 0);
+  const cashLoanPenalty450 = cashLoanAmt >= 20_000 ? cashLoanAmt : 0;
+
+  const cashRecAmt = Math.max(0, Number(input.cashReceiptSec186) || 0);
+  const cashReceiptPenalty451 = cashRecAmt >= 2_00_000 ? cashRecAmt : 0;
+
+  const totalIncomeAddBack = cashExpenseDisallowed36 + msmeDisallowed37 + statDuesDisallowed37 + tdsDisallowed35;
+  const totalCashPenalties = cashLoanPenalty450 + cashReceiptPenalty451;
+
+  const checks = [
+    {
+      id: 'CASH_EXP_36',
+      label: `Cash Expense Limit (${input.isTransportPayment ? '>₹35k Goods Carriage' : '>₹10k Daily'} · § 36(4)/(6))`,
+      flagged: cashExpenseDisallowed36 > 0,
+      exposure: cashExpenseDisallowed36,
+      sectionRef: '36',
+      note: cashExpenseDisallowed36 > 0 ? '100% disallowance in P&L computation + Form No. 26 reporting.' : 'Within daily cash threshold.'
+    },
+    {
+      id: 'MSME_37_2G',
+      label: 'Micro & Small Enterprise Overdue (>15/45d · § 37(2)(g))',
+      flagged: msmeDisallowed37 > 0,
+      exposure: msmeDisallowed37,
+      sectionRef: '37',
+      note: msmeDisallowed37 > 0 ? 'Added back in accrual year even if paid before ITR due date (§ 37(3) exception).' : 'MSME dues settled within MSMED § 15.'
+    },
+    {
+      id: 'STAT_37_3',
+      label: 'Statutory / PF / Tax Dues Unpaid by ITR Due Date (§ 37(3))',
+      flagged: statDuesDisallowed37 > 0,
+      exposure: statDuesDisallowed37,
+      sectionRef: '37',
+      note: statDuesDisallowed37 > 0 ? 'Disallowed u/s 37 until year of actual payment.' : 'Paid on or before § 263(1) due date.'
+    },
+    {
+      id: 'LOAN_185',
+      label: 'Cash Loan / Deposit / Property Adv ≥ ₹20k (§ 185 / § 450)',
+      flagged: cashLoanPenalty450 > 0,
+      exposure: cashLoanPenalty450,
+      sectionRef: '185',
+      note: cashLoanPenalty450 > 0 ? '100% direct penalty u/s 450 (Form No. 26 reporting).' : 'No § 185 breach.'
+    },
+    {
+      id: 'CASH_186',
+      label: 'Cash Receipt ≥ ₹2,00,000 in Day/Event (§ 186 / § 451)',
+      flagged: cashReceiptPenalty451 > 0,
+      exposure: cashReceiptPenalty451,
+      sectionRef: '186',
+      note: cashReceiptPenalty451 > 0 ? '100% penalty u/s 451.' : 'No § 186 breach.'
+    },
+    {
+      id: 'TDS_35',
+      label: `Expense Without TDS (${input.paidToNonResident ? '100% NR' : '30% Domestic'} · § 35)`,
+      flagged: tdsDisallowed35 > 0,
+      exposure: tdsDisallowed35,
+      sectionRef: '35',
+      note: tdsDisallowed35 > 0 ? 'Disallowed in computing business income u/s 35.' : 'No TDS disallowance.'
+    }
+  ];
+
+  const redFlagCount = checks.filter((c) => c.flagged).length;
+
+  return {
+    redFlagCount,
+    totalIncomeAddBack,
+    totalCashPenalties,
+    combinedExposure: totalIncomeAddBack + totalCashPenalties,
+    checks,
+    advisoryNote: redFlagCount === 0
+      ? 'Clean pre-audit ledger check across § 35–37 and § 185–186; ready for Form No. 26 (§ 63) sign-off.'
+      : `${redFlagCount} compliance red flag(s) detected before ITR/Form No. 26 finalisation.`
+  };
+}
+
+// ---------------- 8. One-Tap Client Advisory Note Formatter ----------------
+
+export function formatClientAdvisoryBrief({
+  eyebrow = '',
+  hero = '',
+  verdict = '',
+  note = '',
+  breakdownRows = [],
+  citations = []
+} = {}) {
+  const lines = ['*TAXLAW INDIA · CLIENT ADVISORY NOTE*'];
+  if (eyebrow) lines.push(String(eyebrow).trim());
+  lines.push('');
+  if (hero) lines.push(`*Key Figure:* ${String(hero).trim()}`);
+  if (verdict) lines.push(`*Summary:* ${String(verdict).trim()}`);
+
+  const cleanRows = (breakdownRows || []).filter(([l, v]) => l && l !== '---');
+  if (cleanRows.length > 0) {
+    lines.push('');
+    lines.push('*Working Breakdown:*');
+    for (const [label, value] of cleanRows) {
+      lines.push(value ? `• ${label}: ${value}` : `• ${label}`);
+    }
+  }
+
+  if (note && String(note).trim() && String(note).trim() !== String(verdict).trim()) {
+    lines.push('');
+    lines.push(`*Advisory Note:* ${String(note).trim()}`);
+  }
+
+  const cleanRefs = [...new Set((citations || []).map((c) => String(c).replace(/^Read\s+/i, '').replace(/\s*→$/, '').trim()).filter(Boolean))];
+  if (cleanRefs.length > 0) {
+    lines.push(`*Statutory Basis:* ${cleanRefs.join(' · ')}`);
+  }
+
+  lines.push('');
+  lines.push('_Prepared offline with TaxLaw India (Income-tax Act, 2025 & Rules, 2026)_');
+  return lines.join('\n');
 }

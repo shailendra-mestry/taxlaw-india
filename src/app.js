@@ -1,5 +1,5 @@
 import { openBrowserDatabase, sha256HexBuffer } from './db.js';
-import { computeWordDiff, formatInrShorthand } from './engines.js';
+import { computeWordDiff, formatClientAdvisoryBrief, formatInrShorthand } from './engines.js';
 import { ICONS } from './icons.js';
 import {
   animateHeroOdometer,
@@ -204,7 +204,7 @@ function renderHome() {
         ${idx > 0 ? '<div class="inset-divider"></div>' : ''}
         <button type="button" class="list-row" data-open-section="${s.id}">
           <div style="flex:1;min-width:0;">
-            <div style="font-size:11.5px;font-weight:700;color:var(--primary);">${escapeHtml(shortBadgeFor(s))}</div>
+            <div style="font-size:11.5px;font-weight:600;color:var(--primary);">${escapeHtml(shortBadgeFor(s))}</div>
             <div style="font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.title)}</div>
           </div>
           <span>${ICONS.next}</span>
@@ -276,7 +276,7 @@ function renderHome() {
       <div class="card">
         <button type="button" class="list-row" data-jump-tool="1">
           <div>
-            <div style="font-weight:700;font-size:15px;">Tax, Cap Gains, Penalty & DTAA Calculators</div>
+            <div style="font-weight:600;font-size:15px;">Tax, Cap Gains, Penalty & DTAA Calculators</div>
             <div style="font-size:12.5px;color:var(--on-surface-var);">Regimes (§ 202), Exemptions (§ 82/85/86), Penalties (§ 439/35), 10F</div>
           </div>
           <span>${ICONS.next}</span>
@@ -284,7 +284,7 @@ function renderHome() {
         <div class="inset-divider"></div>
         <button type="button" class="list-row" data-jump-tool="2">
           <div>
-            <div style="font-weight:700;font-size:15px;">Wizards & Notice Reply Packs</div>
+            <div style="font-weight:600;font-size:15px;">Wizards & Notice Reply Packs</div>
             <div style="font-size:12.5px;color:var(--on-surface-var);">Audit § 63, Residency § 6, ITR Selector, Deadlines, Notice § 268/280/358</div>
           </div>
           <span>${ICONS.next}</span>
@@ -292,7 +292,7 @@ function renderHome() {
         <div class="inset-divider"></div>
         <button type="button" class="list-row" data-jump-tool="0">
           <div>
-            <div style="font-weight:700;font-size:15px;">1961 ↔ 2025 Section Concordance</div>
+            <div style="font-weight:600;font-size:15px;">1961 ↔ 2025 Section Concordance</div>
             <div style="font-size:12.5px;color:var(--on-surface-var);">Side-by-side legacy to new Income-tax Act mapping & Redline Diff</div>
           </div>
           <span>${ICONS.next}</span>
@@ -339,18 +339,18 @@ function renderBrowse() {
             <div class="card">
               <button type="button" class="list-row" data-toggle-chapter="${ch.id}">
                 <div style="flex:1;min-width:0;">
-                  <div style="font-size:11px;font-weight:700;color:var(--secondary);letter-spacing:0.05em;">CHAPTER ${escapeHtml(ch.chapterNumber)} · ${escapeHtml(ch.sectionRange)}</div>
-                  <div style="font-size:15px;font-weight:700;margin-top:2px;">${escapeHtml(ch.title)}</div>
+                  <div style="font-size:11px;font-weight:600;color:var(--secondary);letter-spacing:0.05em;">CHAPTER ${escapeHtml(ch.chapterNumber)} · ${escapeHtml(ch.sectionRange)}</div>
+                  <div style="font-size:15px;font-weight:600;margin-top:2px;">${escapeHtml(ch.title)}</div>
                   <div style="font-size:12px;color:var(--on-surface-var);margin-top:2px;">${ch.sectionCount} provisions</div>
                 </div>
-                <span style="font-size:13px;font-weight:700;color:var(--primary);">${isOpen ? '−' : '+'}</span>
+                <span style="font-size:13px;font-weight:600;color:var(--primary);">${isOpen ? '−' : '+'}</span>
               </button>
               ${isOpen ? `
                 ${secs.map((s) => `
                   <div class="inset-divider"></div>
                   <button type="button" class="list-row" data-open-section="${s.id}">
                     <div style="flex:1;min-width:0;">
-                      <span class="tnum" style="font-weight:700;color:var(--primary);margin-right:6px;">${escapeHtml(shortBadgeFor(s))}</span>
+                      <span class="tnum" style="font-weight:600;color:var(--primary);margin-right:6px;">${escapeHtml(shortBadgeFor(s))}</span>
                       <span style="font-size:14px;">${escapeHtml(s.title)}</span>
                     </div>
                     <span>${ICONS.next}</span>
@@ -400,10 +400,10 @@ function renderSearchResultsOnly() {
         ${idx > 0 ? '<div class="inset-divider"></div>' : ''}
         <button type="button" class="list-row" data-open-search-hit="${r.id}:${escapeHtml(r.targetClause || '')}">
           <div style="flex:1;min-width:0;">
-            <div style="font-size:11.5px;font-weight:700;color:var(--primary);">
+            <div style="font-size:11.5px;font-weight:600;color:var(--primary);">
               ${escapeHtml(r.docShortTitle)} · ${escapeHtml(shortBadgeFor(r))}${r.targetClause ? escapeHtml(r.targetClause) : ''}
             </div>
-            <div style="font-size:14.5px;font-weight:700;margin-top:2px;">${escapeHtml(r.title)}</div>
+            <div style="font-size:14.5px;font-weight:600;margin-top:2px;">${escapeHtml(r.title)}</div>
             <div style="font-size:12.5px;color:var(--on-surface-var);margin-top:3px;line-height:1.4;">${r.snippet}</div>
           </div>
           <span>${ICONS.next}</span>
@@ -463,7 +463,7 @@ function renderSaved() {
           ${idx > 0 ? '<div class="inset-divider"></div>' : ''}
           <div class="list-row" style="cursor:default;">
             <button type="button" data-open-section="${s.id}" style="flex:1;border:none;background:none;text-align:left;padding:0;cursor:pointer;">
-              <div style="font-size:11.5px;font-weight:700;color:var(--primary);">${escapeHtml(shortBadgeFor(s))}</div>
+              <div style="font-size:11.5px;font-weight:600;color:var(--primary);">${escapeHtml(shortBadgeFor(s))}</div>
               <div style="font-size:14.5px;font-weight:600;">${escapeHtml(s.title)}</div>
             </button>
             <button type="button" class="mini-action" data-toggle-bookmark="${s.id}">Remove</button>
@@ -479,7 +479,7 @@ function renderSaved() {
         ${secs.map((s) => `
           <div class="card" style="padding:14px 16px;">
             <button type="button" data-open-section="${s.id}" style="border:none;background:none;padding:0;text-align:left;cursor:pointer;width:100%;">
-              <div style="font-size:11.5px;font-weight:700;color:var(--primary);">${escapeHtml(shortBadgeFor(s))} · ${escapeHtml(s.title)}</div>
+              <div style="font-size:11.5px;font-weight:600;color:var(--primary);">${escapeHtml(shortBadgeFor(s))} · ${escapeHtml(s.title)}</div>
               <div style="font-size:13.5px;margin-top:6px;white-space:pre-wrap;">${escapeHtml(store.notes[String(s.id)]?.text || '')}</div>
             </button>
           </div>
@@ -494,7 +494,7 @@ function renderSaved() {
       <div style="display:flex;flex-direction:column;gap:10px;">
         ${flat.map(({ sec, h }) => `
           <button type="button" class="card" style="padding:14px 16px;text-align:left;cursor:pointer;" data-open-section="${sec.id}">
-            <div style="font-size:11.5px;font-weight:700;color:var(--secondary);">${escapeHtml(shortBadgeFor(sec))} · ${escapeHtml(sec.title)}</div>
+            <div style="font-size:11.5px;font-weight:600;color:var(--secondary);">${escapeHtml(shortBadgeFor(sec))} · ${escapeHtml(sec.title)}</div>
             <div style="font-size:13.5px;margin-top:6px;background:color-mix(in srgb, #FDF2D0 70%, transparent);color:#141518;padding:6px 8px;border-radius:8px;">
               ${escapeHtml(h.snippet.slice(0, 220))}${h.snippet.length > 220 ? '…' : ''}
             </div>
@@ -512,7 +512,7 @@ function renderSaved() {
               <span class="pill-badge" style="color:var(--primary);border:none;background:var(--primary-container);">${escapeHtml(c.toolType)}</span>
               <button type="button" class="mini-action" data-delete-calc="${c.id}">Delete</button>
             </div>
-            <div style="font-weight:700;font-size:15px;margin-top:8px;">${escapeHtml(c.title)}</div>
+            <div style="font-weight:600;font-size:15px;margin-top:8px;">${escapeHtml(c.title)}</div>
             <div style="font-size:13px;color:var(--on-surface-var);margin-top:4px;">${escapeHtml(c.summaryText)}</div>
           </div>
         `).join('')}
@@ -725,14 +725,14 @@ function renderReader() {
     </div>
 
     <div class="shell" style="padding-top:16px;">
-      <div style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--secondary);">
+      <div style="font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:var(--secondary);">
         ${escapeHtml(sec.docId.replace('_', ' '))} · ${escapeHtml(sec.chapterLabel)}
       </div>
       <h1 style="margin:6px 0 12px;font-size:24px;letter-spacing:-0.02em;line-height:1.2;">${escapeHtml(sec.title)}</h1>
 
       ${anchors.length ? `
         <div class="h-scroll no-print" id="reader-clauses-strip" style="margin-bottom:14px;">
-          <span style="font-size:11.5px;font-weight:700;color:var(--on-surface-var);">Clauses</span>
+          <span style="font-size:11.5px;font-weight:600;color:var(--on-surface-var);">Clauses</span>
           ${anchors.map((a) => `<button type="button" class="chip-btn clause-chip" data-scroll-block="${a.blockIndex}">${escapeHtml(a.label)}</button>`).join('')}
         </div>
       ` : ''}
@@ -755,7 +755,7 @@ function renderReader() {
             ${idx > 0 ? '<div class="inset-divider"></div>' : ''}
             <button type="button" class="list-row" data-open-section="${r.sectionId}">
               <div style="flex:1;min-width:0;">
-                <div style="font-size:11px;font-weight:700;color:var(--secondary);">${escapeHtml(r.relationTag)} · ${escapeHtml(r.docShortTitle)}</div>
+                <div style="font-size:11px;font-weight:600;color:var(--secondary);">${escapeHtml(r.relationTag)} · ${escapeHtml(r.docShortTitle)}</div>
                 <div style="font-size:14px;font-weight:600;">${escapeHtml(shortBadgeFor(r))} · ${escapeHtml(r.title)}</div>
               </div>
               <span>${ICONS.next}</span>
@@ -771,7 +771,7 @@ function renderReader() {
             ${idx > 0 ? '<div class="inset-divider"></div>' : ''}
             <div class="list-row" style="cursor:${f.ruleId ? 'pointer' : 'default'};" ${f.ruleId ? `data-open-section="${f.ruleId}"` : ''}>
               <div style="flex:1;">
-                <div style="font-size:13.5px;font-weight:700;color:var(--primary);">${escapeHtml(f.formNumber)}</div>
+                <div style="font-size:13.5px;font-weight:600;color:var(--primary);">${escapeHtml(f.formNumber)}</div>
                 <div style="font-size:13px;">${escapeHtml(f.title)}</div>
               </div>
               ${f.ruleId ? `<span>${ICONS.next}</span>` : ''}
@@ -787,7 +787,7 @@ function renderReader() {
           <span class="eyebrow">DEFINED TERM · ${state.activeDef.clauseNumber.startsWith('Sec') ? escapeHtml(state.activeDef.clauseNumber) : `SEC 2(${escapeHtml(state.activeDef.clauseNumber)})`}</span>
           <button type="button" style="border:none;background:none;cursor:pointer;color:var(--on-surface-var);" data-action="dismiss-def">${ICONS.close}</button>
         </div>
-        <div style="font-weight:700;font-size:16px;margin:4px 0;">"${escapeHtml(state.activeDef.term)}"</div>
+        <div style="font-weight:600;font-size:16px;margin:4px 0;">"${escapeHtml(state.activeDef.term)}"</div>
         <div style="font-size:13px;color:var(--on-surface-var);line-height:1.45;">${escapeHtml(state.activeDef.snippet)}</div>
         <div style="display:flex;gap:14px;margin-top:10px;">
           <button type="button" class="mini-action" data-action="open-def-section">
@@ -835,7 +835,7 @@ function renderCompare() {
     }).join('');
     bodyHtml = `
       <div class="card" style="padding:14px 16px;margin-bottom:12px;">
-        <div style="font-size:11px;font-weight:700;letter-spacing:0.06em;color:var(--secondary);">REDLINE DIFF · ${escapeHtml(shortBadgeFor(right))} → ${escapeHtml(shortBadgeFor(left))}</div>
+        <div style="font-size:11px;font-weight:600;letter-spacing:0.06em;color:var(--secondary);">REDLINE DIFF · ${escapeHtml(shortBadgeFor(right))} → ${escapeHtml(shortBadgeFor(left))}</div>
         <div style="font-size:13px;font-weight:600;margin-top:4px;">${escapeHtml(diff.changedNumbersSummary)}</div>
         <div style="display:flex;gap:14px;margin-top:6px;font-size:12px;">
           <span style="color:var(--del-fg);font-weight:600;">■ Stripped (${diff.deletionCount})</span>
@@ -859,10 +859,10 @@ function renderCompare() {
       <div class="card" style="padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--outline);">
           <div>
-            <div style="font-size:11px;font-weight:700;color:var(--primary);text-transform:uppercase;">
+            <div style="font-size:11px;font-weight:600;color:var(--primary);text-transform:uppercase;">
               ${sec ? `${escapeHtml(sec.docId.replace('_', ' '))} · ${escapeHtml(shortBadgeFor(sec))}` : (side === 'left' ? 'Left Pane' : 'Right Pane')}
             </div>
-            <div style="font-size:13.5px;font-weight:700;">${sec ? escapeHtml(sec.title) : 'Select a section or rule'}</div>
+            <div style="font-size:13.5px;font-weight:600;">${sec ? escapeHtml(sec.title) : 'Select a section or rule'}</div>
           </div>
           <div style="display:flex;gap:6px;">
             <button type="button" class="mini-action" data-pick-compare="${side}">Pick</button>
@@ -931,7 +931,7 @@ function renderModals() {
             <button type="button" class="icon-btn" data-action="close-settings">${ICONS.close}</button>
           </div>
           <div class="specimen-preview" style="font-family:${activeFontObj.css};">
-            <span style="font-weight:700;color:var(--secondary);margin-right:6px;">(1)</span>Tax on income up to <span class="tnum">₹12,00,000</span> u/s 156 receives rebate as specified.
+            <span style="font-weight:600;color:var(--secondary);margin-right:6px;">(1)</span>Tax on income up to <span class="tnum">₹12,00,000</span> u/s 156 receives rebate as specified.
           </div>
           <div class="section-label">Reading Theme</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
@@ -1057,6 +1057,8 @@ function updateTopbarScrollChrome() {
 function activeCalcTicketKey() {
   const ts = state.tools;
   if (ts.tab !== 1) return `wiz:${ts.wizardIdx}`;
+  if (ts.calcDomain === 'tax') return `tax:${ts.taxSub}`;
+  if (ts.calcDomain === 'biz') return `biz:${ts.bizSub}`;
   if (ts.calcDomain === 'cap') return `cap:${ts.capSub}`;
   if (ts.calcDomain === 'adv') return `adv:${ts.advSub}`;
   if (ts.calcDomain === 'dtaa') return `tds:${ts.tdsSub}`;
@@ -1400,6 +1402,16 @@ appEl.addEventListener('click', async (ev) => {
     render();
     return;
   }
+  if (target.dataset.taxSub) {
+    state.tools.taxSub = target.dataset.taxSub;
+    render();
+    return;
+  }
+  if (target.dataset.bizSub) {
+    state.tools.bizSub = target.dataset.bizSub;
+    render();
+    return;
+  }
   if (target.dataset.capSub) {
     state.tools.capSub = target.dataset.capSub;
     render();
@@ -1499,6 +1511,53 @@ appEl.addEventListener('click', async (ev) => {
   }
   if (target.dataset.printReport) {
     window.print();
+    return;
+  }
+  if (target.dataset.copyBrief) {
+    const ticket = target.closest('.ticket');
+    const scope = ticket?.closest('#live-tool-result') || ticket?.parentElement || document;
+    const eyebrow = ticket?.querySelector('.ticket-eyebrow')?.textContent?.trim() || '';
+    const hero = ticket?.querySelector('.ticket-hero')?.textContent?.trim() || '';
+    const verdict = ticket?.querySelector('.ticket-sub')?.textContent?.trim() || '';
+    const noteEl = [...(ticket?.children || [])].find((el) =>
+      el.tagName === 'DIV' &&
+      !el.classList.contains('ticket-eyebrow') &&
+      !el.classList.contains('ticket-hero') &&
+      !el.classList.contains('ticket-sub') &&
+      !el.classList.contains('alloc-bar') &&
+      !el.classList.contains('ticket-actions') &&
+      el.style.display !== 'flex'
+    );
+    const note = noteEl?.textContent?.trim() || '';
+    const breakdownRows = [];
+    const resultCard = scope.querySelector('.card.section-gap') || ticket?.nextElementSibling?.nextElementSibling;
+    const cardTarget = resultCard?.classList?.contains('card') ? resultCard : scope.querySelector('.card');
+    if (cardTarget) {
+      cardTarget.querySelectorAll('.list-row').forEach((row) => {
+        const cb = row.querySelector('input[type="checkbox"]');
+        if (cb) {
+          const itemTxt = row.querySelector('span')?.textContent?.trim() || '';
+          if (itemTxt) breakdownRows.push([itemTxt, cb.checked ? 'READY' : 'PENDING']);
+        } else if (row.children.length >= 2) {
+          const left = row.children[0]?.textContent?.replace(/\s+/g, ' ').trim() || '';
+          const right = row.children[row.children.length - 1]?.textContent?.replace(/\s+/g, ' ').trim() || '';
+          if (left) breakdownRows.push([left, right]);
+        } else {
+          const solo = row.textContent?.replace(/\s+/g, ' ').trim() || '';
+          if (solo) breakdownRows.push([solo, '']);
+        }
+      });
+    }
+    const citations = [...(ticket?.querySelectorAll('.ticket-btn[data-open-ref]') || [])]
+      .map((btn) => btn.textContent?.trim() || '')
+      .filter(Boolean);
+    const brief = formatClientAdvisoryBrief({ eyebrow, hero, verdict, note, breakdownRows, citations });
+    try {
+      await navigator.clipboard?.writeText(brief);
+      showToast('Client Advisory Note copied');
+    } catch {
+      showToast('Clipboard blocked — use Print / PDF');
+    }
     return;
   }
 

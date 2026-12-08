@@ -122,6 +122,9 @@ export class LawDatabase {
     if (/^Rule\s+/i.test(baseToken)) {
       targetNum = baseToken.replace(/^Rule\s+/i, '').trim();
       targetDoc = (currentDocId === 'act_1961' || currentDocId === 'rules_1962') ? 'rules_1962' : 'rules_2026';
+    } else if (/^Appendix\s+/i.test(baseToken)) {
+      targetNum = baseToken;
+      targetDoc = (currentDocId === 'act_1961' || currentDocId === 'rules_1962') ? 'rules_1962' : 'rules_2026';
     } else if (/^Schedule\s+/i.test(baseToken)) {
       targetNum = baseToken;
       targetDoc = (currentDocId === 'act_1961' || currentDocId === 'rules_1962') ? 'act_1961' : 'act_2025';
