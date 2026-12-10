@@ -80,7 +80,9 @@ const state = {
   offlineCached: false,
   showIosInstallHint: false,
   otaReadyVersion: null,
-  lastTapOrigin: null
+  lastTapOrigin: null,
+  calloutToggles: {},
+  tableModes: {}
 };
 
 const appEl = document.getElementById('app');
@@ -103,14 +105,27 @@ const READING_FONTS = [
   { id: 'LITERATA', name: 'Literata Serif', sub: 'Book & Statute Serif', css: "'Literata', Georgia, serif" }
 ];
 
+const LINE_SPACING_VALUES = { COMPACT: '1.42', BALANCED: '1.58', AIRY: '1.75' };
+const SYSTEM_DARK_MQ = window.matchMedia?.('(prefers-color-scheme: dark)');
+if (SYSTEM_DARK_MQ?.addEventListener) {
+  SYSTEM_DARK_MQ.addEventListener('change', () => {
+    if (userStore.getSettings().theme === 'AUTO') applyThemeAndFontSettings();
+  });
+}
+
 function applyThemeAndFontSettings() {
   const s = userStore.getSettings();
-  document.documentElement.setAttribute('data-theme', s.theme || 'LIGHT');
+  const resolvedTheme = s.theme === 'AUTO'
+    ? (SYSTEM_DARK_MQ?.matches ? 'DARK' : 'LIGHT')
+    : (s.theme || 'LIGHT');
+  document.documentElement.setAttribute('data-theme', resolvedTheme);
+  document.documentElement.setAttribute('data-soft-contrast', s.softContrast ? '1' : '0');
   const resolvedFont = s.fontFamily || (s.serifBody ? 'LITERATA' : 'SPACE_GROTESK');
   document.documentElement.setAttribute('data-font', resolvedFont);
   document.documentElement.style.setProperty('--reader-font-size', `${s.fontSize || 16}px`);
+  document.documentElement.style.setProperty('--reader-line-height', LINE_SPACING_VALUES[s.lineSpacing] || '1.58');
   const meta = document.getElementById('meta-theme-color');
-  if (meta) meta.setAttribute('content', THEME_META_COLOR[s.theme] || '#F6F3EC');
+  if (meta) meta.setAttribute('content', THEME_META_COLOR[resolvedTheme] || '#F6F3EC');
 }
 
 function shortBadgeFor(sec) {
@@ -550,9 +565,9 @@ function renderSingleProseBlock(blk, idx, {
   inCalloutGroup = false,
   groupCopyIdx = null
 }) {
-  const isFocused = focusedClause && blk.clauseTag && blk.clauseTag.startsWith(focusedClause);
-  const isHighlighted = highlightsSet.has(blk.text);
   const isSelected = interactive && selectedBlockIdx === idx;
+  const isFocused = (focusedClause && blk.clauseTag && blk.clauseTag.startsWith(focusedClause)) || isSelected;
+  const isHighlighted = highlightsSet.has(blk.text);
   const htmlBody = renderAnnotatedProseHtml(blk.bodyText, {
     findQuery,
     definedTerms,
@@ -619,19 +634,60 @@ function getCalloutGroupEndIdx(blocks, startIdx) {
   return end;
 }
 
+function isCalloutExpanded(sectionId, startIdx, collapseDefault) {
+  const key = `${sectionId || 'static'}:${startIdx}`;
+  if (key in state.calloutToggles) return state.calloutToggles[key];
+  return !collapseDefault;
+}
+
+function renderJsonTableBlockHtml(blk, idx, { sectionId = null, interactive = true, tableCardView = true } = {}) {
+  const supportsCards = blk.headers.length >= 3 && blk.rows.length > 0;
+  const key = `${sectionId || 'static'}:${idx}`;
+  const showCards = interactive && supportsCards && (key in state.tableModes ? state.tableModes[key] : tableCardView);
+  const tableHtml = `
+    <div class="table-scroll" ${!supportsCards || !interactive ? `data-block-idx="${idx}"` : ''}>
+      <table class="legal-table">
+        <thead><tr>${blk.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>
+        <tbody>${blk.rows.map((r) => `<tr>${r.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`).join('')}</tbody>
+      </table>
+    </div>
+  `;
+  if (!supportsCards || !interactive) return tableHtml;
+  const cardsHtml = `
+    <div class="table-cards-grid">
+      ${blk.rows.map((r) => `
+        <div class="table-row-card">
+          <div class="table-row-card-title">${escapeHtml(blk.headers[0] || 'Item')}: ${escapeHtml(r[0] || '—')}</div>
+          ${blk.headers.slice(1).map((h, ci) => `
+            <div class="table-row-card-kv">
+              <span class="table-row-card-k">${escapeHtml(h)}</span>
+              <span class="table-row-card-v">${escapeHtml(r[ci + 1] || '—')}</span>
+            </div>
+          `).join('')}
+        </div>
+      `).join('')}
+    </div>
+  `;
+  return `
+    <div class="table-wrap-box" data-block-idx="${idx}">
+      <div class="table-toolbar no-print">
+        <span class="table-toolbar-meta">${blk.rows.length} ${blk.rows.length === 1 ? 'entry' : 'entries'} · ${blk.headers.length} cols</span>
+        <div class="table-mode-pills">
+          <button type="button" class="table-mode-pill ${showCards ? 'selected' : ''}" data-table-mode="${escapeHtml(key)}:cards">Cards</button>
+          <button type="button" class="table-mode-pill ${!showCards ? 'selected' : ''}" data-table-mode="${escapeHtml(key)}:table">Table</button>
+        </div>
+      </div>
+      ${showCards ? cardsHtml : tableHtml}
+    </div>
+  `;
+}
+
 function renderLegalBlocksHtml(blocks, opts = {}) {
   const out = [];
   for (let i = 0; i < blocks.length; i++) {
     const blk = blocks[i];
     if (blk.type === 'json_table') {
-      out.push(`
-        <div class="table-scroll" data-block-idx="${i}">
-          <table class="legal-table">
-            <thead><tr>${blk.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>
-            <tbody>${blk.rows.map((r) => `<tr>${r.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`).join('')}</tbody>
-          </table>
-        </div>
-      `);
+      out.push(renderJsonTableBlockHtml(blk, i, opts));
       continue;
     }
     if (blk.type === 'plain_table') {
@@ -645,7 +701,27 @@ function renderLegalBlocksHtml(blocks, opts = {}) {
 
     if (blk.calloutKind) {
       const endIdx = getCalloutGroupEndIdx(blocks, i);
-      if (endIdx > i) {
+      const interactive = opts.interactive !== false;
+      const calloutKey = `${opts.sectionId || 'static'}:${i}`;
+      const expanded = !interactive || isCalloutExpanded(opts.sectionId, i, Boolean(opts.collapseCallouts));
+      const clauseCount = endIdx - i + 1;
+      const countLabel = clauseCount > 1 ? ` · ${clauseCount} clauses` : '';
+      if (!expanded) {
+        const previewRaw = (blk.bodyText || '').replace(/\s+/g, ' ').trim();
+        const preview = previewRaw.length > 96 ? `${previewRaw.slice(0, 96)}…` : previewRaw;
+        out.push(`
+          <div class="callout-group callout-${blk.calloutKind}" data-block-idx="${i}" data-callout-end="${endIdx}">
+            <div class="callout-header-row">
+              <span class="callout-badge ${blk.calloutKind}">${blk.calloutKind}${countLabel}</span>
+              <button type="button" class="callout-toggle-pill no-print" data-toggle-callout="${escapeHtml(calloutKey)}">Show ▾</button>
+            </div>
+            <div class="callout-collapsed-summary" data-toggle-callout="${escapeHtml(calloutKey)}">${escapeHtml(preview)}</div>
+          </div>
+        `);
+        i = endIdx;
+        continue;
+      }
+      if (endIdx > i || interactive) {
         const innerBlocks = [];
         for (let j = i; j <= endIdx; j++) {
           innerBlocks.push(renderSingleProseBlock(blocks[j], j, {
@@ -656,7 +732,10 @@ function renderLegalBlocksHtml(blocks, opts = {}) {
         }
         out.push(`
           <div class="callout-group callout-${blk.calloutKind}" data-callout-end="${endIdx}">
-            <div class="callout-badge ${blk.calloutKind}">${blk.calloutKind}</div>
+            <div class="callout-header-row">
+              <span class="callout-badge ${blk.calloutKind}">${blk.calloutKind}${countLabel}</span>
+              ${interactive ? `<button type="button" class="callout-toggle-pill no-print" data-toggle-callout="${escapeHtml(calloutKey)}">Hide ▴</button>` : ''}
+            </div>
             ${innerBlocks.join('')}
           </div>
         `);
@@ -737,13 +816,22 @@ function renderReader() {
         </div>
       ` : ''}
 
-      <article id="reader-blocks-host" class="reader-article ${settings.serifBody ? 'serif' : ''}">
+      <article id="reader-blocks-host" class="reader-article ${[
+        settings.serifBody ? 'serif' : '',
+        settings.narrowMeasure !== false ? 'narrow-measure' : '',
+        settings.quietLinks ? 'quiet-links' : '',
+        settings.lineSpacing === 'COMPACT' ? 'line-compact' : settings.lineSpacing === 'AIRY' ? 'line-airy' : 'line-balanced',
+        settings.focusGuide !== false && (state.pendingScrollClause || state.selectedBlockIdx !== null) ? 'has-focus-guide' : ''
+      ].filter(Boolean).join(' ')}">
         ${renderLegalBlocksHtml(blocks, {
+          sectionId: sec.id,
           findQuery: state.readerFindQuery,
           definedTerms,
           highlightsSet,
           focusedClause: state.pendingScrollClause,
           selectedBlockIdx: state.selectedBlockIdx,
+          collapseCallouts: settings.collapseCallouts,
+          tableCardView: settings.tableCardView !== false,
           interactive: true
         })}
       </article>
@@ -917,8 +1005,19 @@ function renderModals() {
 
   if (state.showSettingsModal) {
     const themes = [
-      ['LIGHT', 'Alabaster'], ['WHITE', 'Pure White'], ['SEPIA', 'Warm Sepia'],
+      ['AUTO', 'Auto'], ['LIGHT', 'Alabaster'], ['WHITE', 'Pure White'], ['SEPIA', 'Warm Sepia'],
       ['DARK', 'OLED Dark'], ['VANTA', 'Vanta Black']
+    ];
+    const lineSpacings = [
+      ['COMPACT', 'Compact'], ['BALANCED', 'Balanced'], ['AIRY', 'Relaxed']
+    ];
+    const comfortToggles = [
+      ['narrowMeasure', 'Comfortable Column', 'Cap line width to ~68 characters for faster scanning', s.narrowMeasure !== false],
+      ['quietLinks', 'Quiet Cross-Links', 'Soften section & defined-term underlines while reading', Boolean(s.quietLinks)],
+      ['focusGuide', 'Clause Focus Guide', 'Dim surrounding clauses when one clause is selected', s.focusGuide !== false],
+      ['collapseCallouts', 'Collapse Provisos by Default', 'Show Provisos, Explanations & Illustrations collapsed', Boolean(s.collapseCallouts)],
+      ['tableCardView', 'Mobile Table Cards', 'Show wide statutory tables as stacked cards', s.tableCardView !== false],
+      ['softContrast', 'Soft Contrast Ink', 'Slightly ease ink contrast to reduce eye glare', Boolean(s.softContrast)]
     ];
     const activeFont = s.fontFamily || (s.serifBody ? 'LITERATA' : 'SPACE_GROTESK');
     const activeFontObj = READING_FONTS.find((f) => f.id === activeFont) || READING_FONTS[0];
@@ -930,8 +1029,8 @@ function renderModals() {
             <strong style="font-size:18px;">Display & Typography</strong>
             <button type="button" class="icon-btn" data-action="close-settings">${ICONS.close}</button>
           </div>
-          <div class="specimen-preview" style="font-family:${activeFontObj.css};">
-            <span style="font-weight:600;color:var(--secondary);margin-right:6px;">(1)</span>Tax on income up to <span class="tnum">₹12,00,000</span> u/s 156 receives rebate as specified.
+          <div class="specimen-preview" style="font-family:${activeFontObj.css};line-height:${LINE_SPACING_VALUES[s.lineSpacing] || '1.58'};">
+            <span style="font-weight:600;color:var(--secondary);margin-right:6px;">(1)</span><sup class="amend-sup">86</sup><span class="amend-br">[</span>Tax on income up to <span class="tnum">₹12,00,000</span><span class="amend-br">]</span> u/s 156 receives rebate as specified.
           </div>
           <div class="section-label">Reading Theme</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
@@ -949,13 +1048,31 @@ function renderModals() {
               </button>
             `).join('')}
           </div>
+          <div class="section-label">Line Spacing</div>
+          <div class="segmented" style="margin-bottom:14px;">
+            ${lineSpacings.map(([id, label]) => `
+              <button type="button" class="${(s.lineSpacing || 'BALANCED') === id ? 'selected' : ''}" data-set-line-spacing="${id}">${label}</button>
+            `).join('')}
+          </div>
           <div class="section-label">Text Size (${s.fontSize} pt)</div>
-          <div style="display:flex;align-items:center;gap:12px;">
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;">
             <button type="button" class="icon-btn" data-font-delta="-1">A−</button>
             <div style="flex:1;height:4px;border-radius:99px;background:var(--surface-var);overflow:hidden;">
               <div style="height:100%;background:var(--primary);width:${((s.fontSize - 13) / 9) * 100}%;"></div>
             </div>
             <button type="button" class="icon-btn" data-font-delta="1">A+</button>
+          </div>
+          <div class="section-label">Reading Comfort</div>
+          <div class="comfort-list">
+            ${comfortToggles.map(([key, title, sub, isOn]) => `
+              <button type="button" class="comfort-row" data-toggle-setting="${key}">
+                <div class="comfort-row-text">
+                  <span class="comfort-row-title">${title}</span>
+                  <span class="comfort-row-sub">${sub}</span>
+                </div>
+                <span class="comfort-switch ${isOn ? 'on' : ''}" aria-hidden="true"></span>
+              </button>
+            `).join('')}
           </div>
         </div>
       </div>
@@ -1751,6 +1868,25 @@ appEl.addEventListener('click', async (ev) => {
     return;
   }
 
+  if (target.dataset.toggleCallout !== undefined) {
+    ev.stopPropagation();
+    const key = target.dataset.toggleCallout;
+    const collapseDefault = Boolean(userStore.getSettings().collapseCallouts);
+    const cur = key in state.calloutToggles ? state.calloutToggles[key] : !collapseDefault;
+    state.calloutToggles[key] = !cur;
+    render();
+    return;
+  }
+  if (target.dataset.tableMode !== undefined) {
+    ev.stopPropagation();
+    const rawMode = target.dataset.tableMode;
+    const splitAt = rawMode.lastIndexOf(':');
+    const key = rawMode.slice(0, splitAt);
+    const mode = rawMode.slice(splitAt + 1);
+    state.tableModes[key] = mode === 'cards';
+    render();
+    return;
+  }
   if (target.dataset.setTheme) {
     userStore.updateSettings({ theme: target.dataset.setTheme });
     render();
@@ -1759,6 +1895,19 @@ appEl.addEventListener('click', async (ev) => {
   if (target.dataset.setFont) {
     const nextFont = target.dataset.setFont;
     userStore.updateSettings({ fontFamily: nextFont, serifBody: nextFont === 'LITERATA' });
+    render();
+    return;
+  }
+  if (target.dataset.setLineSpacing) {
+    userStore.updateSettings({ lineSpacing: target.dataset.setLineSpacing });
+    render();
+    return;
+  }
+  if (target.dataset.toggleSetting) {
+    const k = target.dataset.toggleSetting;
+    const curSettings = userStore.getSettings();
+    const curVal = curSettings[k] === undefined ? false : Boolean(curSettings[k]);
+    userStore.updateSettings({ [k]: !curVal });
     render();
     return;
   }

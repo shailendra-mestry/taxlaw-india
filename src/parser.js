@@ -339,13 +339,30 @@ export function renderAnnotatedProseHtml(raw = '', {
 }
 
 function styleLeadingMarkers(chunk, isAtStart) {
-  if (!isAtStart) return chunk;
-  return chunk.replace(
-    /^(\d+[A-Za-z\-]*\.\s*)?(?:\d+[a-z]*\[)?((?:\((?:\d+[A-Za-z\-]*|[ivxlcdm]{1,6}|[a-z]{1,3}|[A-Z]{1,3})\)\s*)+)/,
-    (full, secPart, chain) => {
-      const secHtml = secPart ? `<span class="sec-num-lead">${secPart}</span>` : '';
-      const chainHtml = chain.replace(/\(([^)]+)\)/g, '<span class="clause-tag">($1)</span>');
-      return `${secHtml}${chainHtml}`;
+  let out = chunk;
+  if (isAtStart) {
+    out = out.replace(
+      /^(\d+[A-Za-z\-]*\.\s*)?(\d{1,3}[a-z]{0,2}\[)?((?:\((?:\d+[A-Za-z\-]*|[ivxlcdm]{1,6}|[a-z]{1,3}|[A-Z]{1,3})\)\s*)+)/,
+      (full, secPart, amendPart, chain) => {
+        const secHtml = secPart ? `<span class="sec-num-lead">${secPart}</span>` : '';
+        const chainHtml = chain.replace(/\(([^)]+)\)/g, '<span class="clause-tag">($1)</span>');
+        return `${secHtml}${amendPart || ''}${chainHtml}`;
+      }
+    );
+  }
+  return formatAmendmentMarkup(out);
+}
+
+/**
+ * Formats bare-Act inline footnote/amendment openers (e.g. `86[2%]`, `88a[...]` or `[...]`)
+ * as subdued superscript numerals with softened brackets without altering the statutory words.
+ */
+export function formatAmendmentMarkup(chunk) {
+  return chunk.replace(/(^|[^A-Za-z0-9])(\d{1,3}[a-z]{0,2})\[|\[|\]/g, (m, prefix, num) => {
+    if (num !== undefined) {
+      return `${prefix}<sup class="amend-sup">${num}</sup><span class="amend-br">[</span>`;
     }
-  );
+    if (m === '[') return '<span class="amend-br">[</span>';
+    return '<span class="amend-br">]</span>';
+  });
 }

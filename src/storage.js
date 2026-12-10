@@ -10,10 +10,17 @@ const DEFAULT_STATE = {
   highlights: {}, // { [sectionId]: [{ snippet, colorTag, createdAt }] }
   savedCalculations: [], // [{ id, title, toolType, summaryText, createdAt }]
   settings: {
-    theme: 'LIGHT', // LIGHT | WHITE | SEPIA | DARK | VANTA
+    theme: 'LIGHT', // LIGHT | WHITE | SEPIA | DARK | VANTA | AUTO
     fontSize: 16,
     fontFamily: 'SPACE_GROTESK', // SPACE_GROTESK | PLUS_JAKARTA | INTER | APPLE_SYSTEM | LEXEND | LITERATA
-    serifBody: false
+    serifBody: false,
+    lineSpacing: 'BALANCED', // COMPACT | BALANCED | AIRY
+    narrowMeasure: true,     // 68ch editorial measure on desktop/tablets
+    quietLinks: false,       // soft underline noise reduction
+    focusGuide: true,        // dim surrounding clauses when focusing a clause
+    collapseCallouts: false, // fold Provisos / Explanations by default
+    tableCardView: true,     // stacked Card view for wide multi-column tables
+    softContrast: false      // lower stark ink contrast for low-glare reading
   }
 };
 
