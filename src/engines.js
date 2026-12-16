@@ -450,7 +450,7 @@ export const DTAA_COUNTRIES = [
   { isoCode: 'GB', countryName: 'United Kingdom', dividendPct: 10, interestPct: 15, royaltyPct: 15, ftsPct: 15, complianceNote: "Art. 11/12/13 · 10% div (15% real estate), 'make available' FTS" },
   { isoCode: 'AE', countryName: 'U.A.E.', dividendPct: 10, interestPct: 12.5, royaltyPct: 10, ftsPct: 20, complianceNote: 'No dedicated FTS article; check independent personal / business profits Art. 7' },
   { isoCode: 'SG', countryName: 'Singapore', dividendPct: 10, interestPct: 15, royaltyPct: 10, ftsPct: 10, complianceNote: "Art. 10/11/12 · 'make available' FTS; LoB compliance u/s 207" },
-  { isoCode: 'MU', countryName: 'Mauritius', dividendPct: 5, interestPct: 7.5, royaltyPct: 15, ftsPct: 20, complianceNote: '5% div if ≥10% holding else 15%; no separate FTS article' },
+  { isoCode: 'MU', countryName: 'Mauritius', dividendPct: 5, interestPct: 7.5, royaltyPct: 15, ftsPct: 10, complianceNote: 'Art. 10/11/12/12A · 5% div if ≥10% holding (else 15%); 7.5% int; 10% FTS (2016 Protocol)' },
   { isoCode: 'DE', countryName: 'Germany', dividendPct: 10, interestPct: 10, royaltyPct: 10, ftsPct: 10, complianceNote: 'Uniform 10% treaty cap on Div/Int/Royalty/FTS' },
   { isoCode: 'NL', countryName: 'Netherlands', dividendPct: 10, interestPct: 10, royaltyPct: 10, ftsPct: 10, complianceNote: 'Art. 10/11/12 · Check MFN SC ruling & GAAR / PPT' },
   { isoCode: 'JP', countryName: 'Japan', dividendPct: 10, interestPct: 10, royaltyPct: 10, ftsPct: 10, complianceNote: 'Uniform 10% withholding across passive flows' }
