@@ -704,10 +704,10 @@ export function computeLimitationDate({
   } else if (actionId === 'ITR_U') {
     due = addMonthsUTC(succeedingFyEnd, 48);
     const monthsDiff = (asOf.getUTCFullYear() - succeedingFyEnd.getUTCFullYear()) * 12 + (asOf.getUTCMonth() - succeedingFyEnd.getUTCMonth());
-    const tier = monthsDiff <= 12 ? '25% Additional Tax (≤ 12m u/s 267)'
-      : monthsDiff <= 24 ? '50% Additional Tax (12–24m u/s 267)'
-      : monthsDiff <= 36 ? '60% Additional Tax (24–36m u/s 267)'
-      : monthsDiff <= 48 ? '70% Additional Tax (36–48m u/s 267)'
+    const tier = monthsDiff <= 12 ? '25% Additional Tax (≤ 12 months u/s 267)'
+      : monthsDiff <= 24 ? '50% Additional Tax (12–24 months u/s 267)'
+      : monthsDiff <= 36 ? '60% Additional Tax (24–36 months u/s 267)'
+      : monthsDiff <= 48 ? '70% Additional Tax (36–48 months u/s 267)'
       : 'Past 48-month statutory window';
     extraDetail = `Sec 263(6): Within 48 months from end of succeeding FY. Current tier: ${tier}.`;
   } else if (actionId === 'REOPENING_NOTICE') {
