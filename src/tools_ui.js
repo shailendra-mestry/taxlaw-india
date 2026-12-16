@@ -143,7 +143,7 @@ export function createInitialToolsState() {
     resWiz: { daysCurrentYear: 190, daysPrev4Years: 420, daysPrev7Years: 800, yearsResidentInPrev10: 5, indianCitizenVisitingOrCrew: false, indianIncomeAbove15Lakh: false, notTaxResidentAnywhereElse: false },
     itrWiz: { entity: 'INDIVIDUAL_HUF', incomeAbove50Lakh: false, hasCapitalGainsOrMultipleHp: false, hasForeignAssetsOrDirectorOrUnlisted: false, hasBusinessOrProfession: false, usesPresumptiveSec58: false, agriIncomeAbove5000: false },
     presWiz: { isProfession: false, turnover: 12_000_000, digitalReceiptPct: 85, actualExpenses: 9_500_000 },
-    limWiz: { actionId: 'BELATED_REVISED', referenceIsoDate: '2026-03-31', escapedIncomeAbove50L: false },
+    limWiz: { actionId: 'BELATED_RETURN', referenceIsoDate: '2026-03-31', escapedIncomeAbove50L: false },
     noticeWiz: { selectedPackId: 'INQUIRY_268', checked: {} },
     lossWiz: {
       salaryIncome: 1_200_000, hpIncome: 0, businessProfit: 400_000, speculativeProfit: 0,
@@ -355,11 +355,11 @@ function renderCalculatorsTab(ts) {
             <div class="inset-divider"></div>
             ${renderNumRow('salary', 'employerNps', 'Employer NPS Contribution', s.employerNps)}
             <div class="inset-divider"></div>
-            ${renderToggleRow('salary', 'hasMotorCarPerk', 'Motor Car Perquisite (Rule 15)', 'Employer car partly personal', s.hasMotorCarPerk)}
+            ${renderToggleRow('salary', 'hasMotorCarPerk', 'Motor Car Perquisite (Rule 15)', 'Employer car partly personal (₹5,000 / ₹7,000 pm)', s.hasMotorCarPerk)}
             <div class="inset-divider"></div>
-            ${renderToggleRow('salary', 'carPerkLargeEngine', 'Engine > 1.6 Litre', '₹2,400/mo vs ₹1,800/mo', s.carPerkLargeEngine)}
+            ${renderToggleRow('salary', 'carPerkLargeEngine', 'Engine > 1.6 Litre', '₹7,000/mo vs ₹5,000/mo', s.carPerkLargeEngine)}
             <div class="inset-divider"></div>
-            ${renderToggleRow('salary', 'hasChauffeur', 'Chauffeur Provided', '+₹900/mo perquisite', s.hasChauffeur)}
+            ${renderToggleRow('salary', 'hasChauffeur', 'Chauffeur Provided', '+₹3,000/mo perquisite', s.hasChauffeur)}
             <div class="inset-divider"></div>
             ${renderNumRow('salary', 'exemptGratuityOrLeave', 'Exempt Gratuity / Leave', s.exemptGratuityOrLeave)}
           ` : ''}
@@ -661,7 +661,7 @@ function renderCalculatorsTab(ts) {
         <div class="card">
           ${renderNumRow('dtaa', 'grossRemittance', 'Gross Remittance (INR)', d.grossRemittance)}
           <div class="inset-divider"></div>
-          ${renderToggleRow('dtaa', 'hasTrcAndForm10F', 'Valid TRC & Form 10F Held', 'Mandatory u/s 159(6) for treaty rate relief', d.hasTrcAndForm10F)}
+          ${renderToggleRow('dtaa', 'hasTrcAndForm10F', 'Valid TRC & Form 10F Held', 'Mandatory u/s 159(8) for treaty rate relief', d.hasTrcAndForm10F)}
         </div>
       `;
     }
@@ -800,7 +800,7 @@ function renderSalaryResultsHtml(s) {
       <div class="inset-divider"></div>
       ${renderBreakdownRow('New Taxable Income (Std ₹75k)', formatInr(res.newRegime.taxableIncome))}
       <div class="inset-divider"></div>
-      ${renderBreakdownRow('Sec 156 Rebate / Marginal Relief', formatInr(res.newRegime.rebate + res.newRegime.marginalRelief))}
+      ${renderBreakdownRow('Rebate / Marginal Relief', formatInr(res.newRegime.rebate + res.newRegime.marginalRelief))}
       <div class="inset-divider"></div>
       ${renderBreakdownRow('Old Regime HRA Exempt', formatInr(res.oldRegime.exemptHra))}
       <div class="inset-divider"></div>
@@ -977,7 +977,7 @@ function renderDtaaResultsHtml(d) {
         <button type="button" class="ticket-btn" data-copy-brief="1">${ICONS.copy} Client Brief</button>
         <button type="button" class="ticket-btn" data-save-calc="DTAA ${res.country.isoCode} ${res.nature.label}|DTAA|${escapeHtml(summary)}">Save Run</button>
         <button type="button" class="ticket-btn" data-print-report="1">${ICONS.print} Print / PDF</button>
-        <button type="button" class="ticket-btn" data-open-ref="act_2025:159">§ 159(6) →</button>
+        <button type="button" class="ticket-btn" data-open-ref="act_2025:159">§ 159(8) →</button>
         <button type="button" class="ticket-btn" data-open-ref="act_2025:207">§ 207 →</button>
         <button type="button" class="ticket-btn" data-open-ref="act_2025:393">§ 393 →</button>
       </div>
@@ -1029,9 +1029,9 @@ function renderWizardsTab(ts) {
         <div class="inset-divider"></div>
         ${renderToggleRow('resWiz', 'indianCitizenVisitingOrCrew', 'Visiting Indian Citizen / PIO / Crew', 'Applies 182 / 120-day relaxed rule', w.indianCitizenVisitingOrCrew)}
         <div class="inset-divider"></div>
-        ${renderToggleRow('resWiz', 'indianIncomeAbove15Lakh', 'Indian-sourced Income > ₹15L', 'Triggers 120-day / Deemed Resident rules', w.indianIncomeAbove15Lakh)}
+        ${renderToggleRow('resWiz', 'indianIncomeAbove15Lakh', 'Indian-sourced Income > ₹15L', 'Triggers 120-day (§ 6(5)) / Deemed (§ 6(7)) rules', w.indianIncomeAbove15Lakh)}
         <div class="inset-divider"></div>
-        ${renderToggleRow('resWiz', 'notTaxResidentAnywhereElse', 'Not liable to tax in any other country', 'Sec 6(5) Deemed Resident test', w.notTaxResidentAnywhereElse)}
+        ${renderToggleRow('resWiz', 'notTaxResidentAnywhereElse', 'Not liable to tax in any other country', 'Sec 6(7) Deemed Resident test', w.notTaxResidentAnywhereElse)}
       </div>
     `;
   } else if (ts.wizardIdx === 2) {

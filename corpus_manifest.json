@@ -1,11 +1,11 @@
 {
-  "dbVersion": 8,
-  "dbSizeBytes": 11882496,
-  "sha256": "64790aeb928c3ddc46b182dc0edf5d93b3a0c4987f3d9fc78a745fb308641c3e",
+  "dbVersion": 9,
+  "dbSizeBytes": 11862016,
+  "sha256": "a397efe82302255082629aada715b0da86478a2d3a3484752c94ecf54ae9c9c2",
   "dbUrl": "https://shailendra-mestry.github.io/taxlaw-india/assets/taxlaw.db",
-  "updatedAt": "2026-12-08",
-  "summary": "Release v2.5.0: Bundle 1-3 practitioner tools & typography polish",
-  "latestAppVersionCode": 6,
-  "latestAppVersionName": "2.4.0",
+  "updatedAt": "2026-12-16",
+  "summary": "Release v2.5.2: Full statutory & engine accuracy audit, 153 structured tables, recovered Rules 1962 10TE-10VB, Rule 15 & Sec 263/362 fixes",
+  "latestAppVersionCode": 9,
+  "latestAppVersionName": "2.5.2",
   "appUpdateUrl": "https://github.com/shailendra-mestry/taxlaw-india"
 }

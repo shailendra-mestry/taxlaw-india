@@ -1,4 +1,4 @@
-const CACHE_NAME = 'taxlaw-india-v2.5.1-1796838600';
+const CACHE_NAME = 'taxlaw-india-v2.5.2-1797531000';
 
 const PRECACHE_URLS = [
   './',

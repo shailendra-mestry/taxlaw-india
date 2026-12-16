@@ -61,8 +61,9 @@ export function computeSalaryTax(rawInput = {}) {
 
   const carMonthly = !input.hasMotorCarPerk
     ? 0
-    : (input.carPerkLargeEngine ? 2400 : 1800) + (input.hasChauffeur ? 900 : 0);
-  const loanPerk = (input.loanPrincipal > 0 && input.loanRateGapPct > 0)
+    : (input.carPerkLargeEngine ? 7000 : 5000) + (input.hasChauffeur ? 3000 : 0);
+  // Rules 2026 Rule 15 Table IV Sl. 1(a): concessional/interest-free loan exempt if aggregate <= Rs. 2,00,000
+  const loanPerk = (input.loanPrincipal > 200_000 && input.loanRateGapPct > 0)
     ? Math.round(input.loanPrincipal * (input.loanRateGapPct / 100))
     : 0;
   const perqs = (carMonthly * 12) + loanPerk;
@@ -95,7 +96,7 @@ export function computeSalaryTax(rawInput = {}) {
   };
 }
 
-function computeNewRegimeFromTaxable(gross, perqs, std, npsDed, taxable) {
+function slabTaxNewRegime(taxable) {
   const slices = [
     [400_000, 0.0],
     [800_000, 0.05],
@@ -113,24 +114,10 @@ function computeNewRegimeFromTaxable(gross, perqs, std, npsDed, taxable) {
       prev = limit;
     } else break;
   }
-  const slabTax = Math.round(tax);
-  const rebate = taxable <= 1_200_000 ? Math.min(slabTax, 60_000) : 0;
-  const afterRebate = slabTax - rebate;
-  const marginalRelief = taxable > 1_200_000
-    ? Math.max(0, afterRebate - (taxable - 1_200_000))
-    : 0;
-  const basicTax = afterRebate - marginalRelief;
-  const surRate = taxable > 20_000_000 ? 0.25 : taxable > 10_000_000 ? 0.15 : taxable > 5_000_000 ? 0.10 : 0.0;
-  const surcharge = Math.round(basicTax * surRate);
-  const cess = Math.round((basicTax + surcharge) * 0.04);
-  return {
-    grossIncome: gross, exemptHra: 0, rule15Perquisites: perqs, stdDeduction: std,
-    employerNpsDeduction: npsDed, chapterViiiDeductions: 0, taxableIncome: taxable,
-    slabTax, rebate, marginalRelief, surcharge, cess, totalTax: basicTax + surcharge + cess
-  };
+  return Math.round(tax);
 }
 
-function computeOldRegimeFromTaxable(gross, exemptHra, perqs, std, npsDed, chViii, taxable, ageBracket) {
+function slabTaxOldRegime(taxable, ageBracket) {
   const exemptLimit = ageBracket === 1 ? 300_000 : ageBracket === 2 ? 500_000 : 250_000;
   let tax = 0;
   if (taxable > exemptLimit && exemptLimit < 500_000) {
@@ -138,16 +125,70 @@ function computeOldRegimeFromTaxable(gross, exemptHra, perqs, std, npsDed, chVii
   }
   if (taxable > 500_000) tax += (Math.min(taxable, 1_000_000) - 500_000) * 0.20;
   if (taxable > 1_000_000) tax += (taxable - 1_000_000) * 0.30;
-  const slabTax = Math.round(tax);
+  return Math.round(tax);
+}
+
+function computeSurchargeWithRelief(taxable, basicTax, slabTaxFn, tiers) {
+  const hit = tiers.find(([limit]) => taxable > limit);
+  if (!hit) return { surcharge: 0, surchargeMarginalRelief: 0 };
+  const [limit, rate, prevRate] = hit;
+  const rawSurcharge = Math.round(basicTax * rate);
+  const taxAtLimit = slabTaxFn(limit);
+  const surchargeAtLimit = Math.round(taxAtLimit * prevRate);
+  const maxBeforeCess = taxAtLimit + surchargeAtLimit + (taxable - limit);
+  if (basicTax + rawSurcharge > maxBeforeCess) {
+    const netSurcharge = Math.max(0, maxBeforeCess - basicTax);
+    return { surcharge: netSurcharge, surchargeMarginalRelief: rawSurcharge - netSurcharge };
+  }
+  return { surcharge: rawSurcharge, surchargeMarginalRelief: 0 };
+}
+
+function computeNewRegimeFromTaxable(gross, perqs, std, npsDed, taxable) {
+  const slabTax = slabTaxNewRegime(taxable);
+  const rebate = taxable <= 1_200_000 ? Math.min(slabTax, 60_000) : 0;
+  const afterRebate = slabTax - rebate;
+  const rebateMarginalRelief = taxable > 1_200_000
+    ? Math.max(0, afterRebate - (taxable - 1_200_000))
+    : 0;
+  const basicTax = afterRebate - rebateMarginalRelief;
+  const { surcharge, surchargeMarginalRelief } = computeSurchargeWithRelief(
+    taxable,
+    basicTax,
+    slabTaxNewRegime,
+    [
+      [20_000_000, 0.25, 0.15],
+      [10_000_000, 0.15, 0.10],
+      [5_000_000, 0.10, 0.0]
+    ]
+  );
+  const cess = Math.round((basicTax + surcharge) * 0.04);
+  return {
+    grossIncome: gross, exemptHra: 0, rule15Perquisites: perqs, stdDeduction: std,
+    employerNpsDeduction: npsDed, chapterViiiDeductions: 0, taxableIncome: taxable,
+    slabTax, rebate, marginalRelief: rebateMarginalRelief + surchargeMarginalRelief, surcharge, cess, totalTax: basicTax + surcharge + cess
+  };
+}
+
+function computeOldRegimeFromTaxable(gross, exemptHra, perqs, std, npsDed, chViii, taxable, ageBracket) {
+  const slabTax = slabTaxOldRegime(taxable, ageBracket);
   const rebate = taxable <= 500_000 ? Math.min(slabTax, 12_500) : 0;
   const basic = slabTax - rebate;
-  const surRate = taxable > 50_000_000 ? 0.37 : taxable > 20_000_000 ? 0.25 : taxable > 10_000_000 ? 0.15 : taxable > 5_000_000 ? 0.10 : 0.0;
-  const surcharge = Math.round(basic * surRate);
+  const { surcharge, surchargeMarginalRelief } = computeSurchargeWithRelief(
+    taxable,
+    basic,
+    (amt) => slabTaxOldRegime(amt, ageBracket),
+    [
+      [50_000_000, 0.37, 0.25],
+      [20_000_000, 0.25, 0.15],
+      [10_000_000, 0.15, 0.10],
+      [5_000_000, 0.10, 0.0]
+    ]
+  );
   const cess = Math.round((basic + surcharge) * 0.04);
   return {
     grossIncome: gross, exemptHra, rule15Perquisites: perqs, stdDeduction: std,
     employerNpsDeduction: npsDed, chapterViiiDeductions: chViii, taxableIncome: taxable,
-    slabTax, rebate, marginalRelief: 0, surcharge, cess, totalTax: basic + surcharge + cess
+    slabTax, rebate, marginalRelief: surchargeMarginalRelief, surcharge, cess, totalTax: basic + surcharge + cess
   };
 }
 
@@ -446,7 +487,7 @@ export function evaluateDtaa({ isoCode = 'US', natureId = 'FTS', grossRemittance
     taxSaved: Math.max(0, domesticTax - treatyTax),
     documentationChecklist: hasTrcAndForm10F
       ? 'TRC + electronic Form 10F + No-PE declaration + Beneficial Ownership letter verified. Apply treaty benefit.'
-      : `Missing TRC / Form 10F: Treaty rate cannot be granted u/s 159(6); deduct at domestic ${domRate}% (no-PAN 20%).`
+      : `Missing TRC / Form 10F: Treaty rate cannot be granted u/s 159(8); deduct at domestic ${domRate}% (no-PAN 20%).`
   };
 }
 
@@ -517,7 +558,7 @@ export function evaluateResidency({
       code: 'RNOR',
       title: 'Resident but Not Ordinarily Resident (RNOR)',
       scopeSummary: 'Sec 5(1) Proviso: Indian income + foreign income from business controlled/profession set up in India is taxable.',
-      citedClause: 'Sec 6(5) · Deemed Resident',
+      citedClause: 'Sec 6(7) & 6(13)(c) · Deemed Resident',
       rationale: 'Indian citizen with Indian-sourced income > ₹15L not liable to tax elsewhere is deemed RNOR.'
     };
   }
@@ -526,7 +567,7 @@ export function evaluateResidency({
       code: 'RNOR',
       title: 'Resident but Not Ordinarily Resident (RNOR)',
       scopeSummary: 'Sec 5(1) Proviso: Indian income + foreign income from business controlled/profession set up in India is taxable.',
-      citedClause: 'Sec 6(6) · 120-Day Rule',
+      citedClause: 'Sec 6(5) & 6(13)(b) · 120-Day Rule',
       rationale: 'Visiting Indian citizen/PIO with 120–181 days in India & Indian income > ₹15L qualifies as RNOR.'
     };
   }
@@ -537,7 +578,7 @@ export function evaluateResidency({
       code: 'RNOR',
       title: 'Resident but Not Ordinarily Resident (RNOR)',
       scopeSummary: 'Sec 5(1) Proviso: Indian income + foreign income from business controlled/profession set up in India is taxable.',
-      citedClause: 'Sec 6(6)',
+      citedClause: 'Sec 6(13)(a)',
       rationale: `Resident satisfying RNOR condition (${nrIn9Of10 ? 'non-resident in ≥9 of 10 years' : '≤729 days in 7 years'}).`
     };
   }
@@ -545,7 +586,7 @@ export function evaluateResidency({
     code: 'ROR',
     title: 'Resident & Ordinarily Resident (ROR)',
     scopeSummary: 'Sec 5(1): Global income is taxable in India (both Indian and foreign income).',
-    citedClause: 'Sec 6(2) & 6(6)',
+    citedClause: 'Sec 6(2) & 6(13)',
     rationale: 'Satisfied stay threshold and present in India >729 days in 7 yrs & resident in ≥2 of 10 yrs.'
   };
 }
@@ -557,10 +598,10 @@ export function recommendItrForm({
 } = {}) {
   const warnings = [];
   if (entity === 'COMPANY') {
-    return { formName: 'ITR-6', explanation: 'Companies (other than Sec 11/12 charitable claims) file ITR-6.', warnings };
+    return { formName: 'ITR-6', explanation: 'Companies (other than Sec 332–355 registered non-profit entities) file ITR-6.', warnings };
   }
   if (entity === 'TRUST_CHARITABLE') {
-    return { formName: 'ITR-7', explanation: 'Trusts, political parties & institutions claiming exemptions u/s 11/12/139(4A-4F) file ITR-7.', warnings };
+    return { formName: 'ITR-7', explanation: 'Trusts, political parties & institutions claiming exemption/registration u/s 12 / 332–355 & 263(1)(a)(iv)–(v) file ITR-7.', warnings };
   }
   if (entity === 'FIRM_LLP') {
     return {
@@ -588,7 +629,8 @@ export function recommendItrForm({
 export function evaluatePresumptive({
   isProfession = false, turnover = 12_000_000, digitalReceiptPct = 85, actualExpenses = 9_500_000
 } = {}) {
-  const cashPct = Math.min(100, Math.max(0, 100 - digitalReceiptPct));
+  const digPct = Math.min(100, Math.max(0, Number(digitalReceiptPct) || 0));
+  const cashPct = 100 - digPct;
   const actualProfit = Math.max(0, turnover - actualExpenses);
   if (isProfession) {
     const limit = cashPct <= 5 ? 7_500_000 : 5_000_000;
@@ -603,7 +645,7 @@ export function evaluatePresumptive({
   }
   const limit = cashPct <= 5 ? 30_000_000 : 20_000_000;
   const eligible = turnover <= limit;
-  const digPart = Math.round(((turnover * digitalReceiptPct) / 100) * 0.06);
+  const digPart = Math.round(((turnover * digPct) / 100) * 0.06);
   const cashPart = Math.round(((turnover * cashPct) / 100) * 0.08);
   const presumptiveProfit = digPart + cashPart;
   const recommendation = !eligible
@@ -615,14 +657,15 @@ export function evaluatePresumptive({
 }
 
 export const STATUTORY_ACTIONS = [
-  { id: 'BELATED_REVISED', label: 'Belated / Revised Return', sectionRef: '263', baseHint: 'Relevant Tax Year Date' },
+  { id: 'BELATED_RETURN', label: 'Belated Return (9m)', sectionRef: '263', baseHint: 'Relevant Tax Year Date' },
+  { id: 'REVISED_RETURN', label: 'Revised Return (12m)', sectionRef: '263', baseHint: 'Relevant Tax Year Date' },
   { id: 'ITR_U', label: 'Updated Return (ITR-U · 48m)', sectionRef: '263', baseHint: 'Relevant Tax Year Date' },
   { id: 'REOPENING_NOTICE', label: 'Notice u/s 280 (Escaped Income)', sectionRef: '282', baseHint: 'Relevant Tax Year Date' },
   { id: 'SHOW_CAUSE_281', label: 'Show-Cause Notice u/s 281', sectionRef: '282', baseHint: 'Relevant Tax Year Date' },
   { id: 'SCRUTINY_ORDER', label: 'Assessment Order u/s 270(10)/271', sectionRef: '286', baseHint: 'Relevant Tax Year Date' },
   { id: 'RECTIFICATION_ORDER', label: 'Rectification Order (4 Years)', sectionRef: '287', baseHint: 'Order Date' },
   { id: 'CITA_APPEAL', label: 'CIT(A) / JCIT(A) First Appeal (30d)', sectionRef: '358', baseHint: 'Order Service Date' },
-  { id: 'ITAT_APPEAL', label: 'ITAT Second Appeal (60d)', sectionRef: '362', baseHint: 'Order Receipt Date' }
+  { id: 'ITAT_APPEAL', label: 'ITAT Second Appeal (2m eom)', sectionRef: '362', baseHint: 'Order Receipt Date' }
 ];
 
 function addMonthsUTC(date, months) {
@@ -634,7 +677,7 @@ function addMonthsUTC(date, months) {
 }
 
 export function computeLimitationDate({
-  actionId = 'BELATED_REVISED',
+  actionId = 'BELATED_RETURN',
   referenceIsoDate = '2026-03-31',
   escapedIncomeAbove50L = false,
   asOfIsoDate = new Date().toISOString().slice(0, 10)
@@ -651,9 +694,12 @@ export function computeLimitationDate({
 
   let due;
   let extraDetail;
-  if (actionId === 'BELATED_REVISED') {
+  if (actionId === 'BELATED_RETURN' || actionId === 'BELATED_REVISED') {
     due = new Date(Date.UTC(fyEndYear, 11, 31));
-    extraDetail = 'Sec 263(4)/(5): 9 months from end of relevant tax year (31 Dec).';
+    extraDetail = 'Sec 263(4): Within 9 months from end of relevant tax year (31 Dec), or before assessment.';
+  } else if (actionId === 'REVISED_RETURN') {
+    due = succeedingFyEnd;
+    extraDetail = 'Sec 263(5): Within 12 months from end of relevant tax year (31 Mar; fee u/s 428(b) if revised after 9m).';
   } else if (actionId === 'ITR_U') {
     due = addMonthsUTC(succeedingFyEnd, 48);
     const monthsDiff = (asOf.getUTCFullYear() - succeedingFyEnd.getUTCFullYear()) * 12 + (asOf.getUTCMonth() - succeedingFyEnd.getUTCMonth());
@@ -682,8 +728,8 @@ export function computeLimitationDate({
     due = new Date(refDate.getTime() + 30 * 86_400_000);
     extraDetail = 'Sec 358(3): Within 30 days from date of service of order / demand notice.';
   } else {
-    due = new Date(refDate.getTime() + 60 * 86_400_000);
-    extraDetail = 'Sec 362(3): Within 60 days from date on which the CIT(A)/order is communicated.';
+    due = new Date(Date.UTC(refDate.getUTCFullYear(), refDate.getUTCMonth() + 3, 0));
+    extraDetail = 'Sec 362(3): Within 2 months from the end of the month in which the CIT(A)/order is communicated.';
   }
 
   const diffDays = Math.round((due.getTime() - asOf.getTime()) / 86_400_000);
@@ -854,36 +900,36 @@ export const TDS_RULE_CATEGORIES = [
 ];
 
 export const SEC_393_TDS_ENTRIES = [
-  { id: 'PROF_6_III_B', title: 'Professional Services / Royalty', category: 'BUSINESS_PROF', act2025Clause: '393(1) Sl. 6(iii)(b)', act1961Ref: '194J(b)', ratePct: 10, noPanRatePct: 20, thresholdRupees: 50_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹50,000 / tax year', formNumber: 'Form 26Q', searchTags: 'legal ca doctor audit consultant architect professional royalty 194j' },
-  { id: 'TECH_6_III_A', title: 'Technical Fees / Call Centre / Film', category: 'BUSINESS_PROF', act2025Clause: '393(1) Sl. 6(iii)(a)', act1961Ref: '194J(a)', ratePct: 2, noPanRatePct: 20, thresholdRupees: 50_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹50,000 / tax year', formNumber: 'Form 26Q', searchTags: 'fts software it technical services call centre cinematographic 194j' },
-  { id: 'DIRECTOR_6_III_C', title: 'Director Sitting Fees / Non-Salary', category: 'BUSINESS_PROF', act2025Clause: '393(1) Sl. 6(iii)(c)', act1961Ref: '194J(ba)', ratePct: 10, noPanRatePct: 20, thresholdRupees: 0, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: 'Nil (from ₹1)', formNumber: 'Form 26Q', searchTags: 'director sitting fees remuneration board 194j' },
-  { id: 'CONTRACTOR_IND_6_I_A', title: 'Contractor (Individual / HUF)', category: 'BUSINESS_PROF', act2025Clause: '393(1) Sl. 6(i)(a)', act1961Ref: '194C', ratePct: 1, noPanRatePct: 20, thresholdRupees: 30_000, aggregateThresholdRupees: 100_000, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹30,000 single / ₹1,00,000 agg.', formNumber: 'Form 26Q', searchTags: 'work labour job contract advertising catering transport 194c' },
-  { id: 'CONTRACTOR_OTH_6_I_B', title: 'Contractor (Company / Firm)', category: 'BUSINESS_PROF', act2025Clause: '393(1) Sl. 6(i)(b)', act1961Ref: '194C', ratePct: 2, noPanRatePct: 20, thresholdRupees: 30_000, aggregateThresholdRupees: 100_000, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹30,000 single / ₹1,00,000 agg.', formNumber: 'Form 26Q', searchTags: 'work labour contract company firm llp 194c' },
-  { id: 'COMM_1_II', title: 'Commission or Brokerage', category: 'BUSINESS_PROF', act2025Clause: '393(1) Sl. 1(ii)', act1961Ref: '194H', ratePct: 2, noPanRatePct: 20, thresholdRupees: 20_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹20,000 / tax year', formNumber: 'Form 26Q', searchTags: 'broker agent sales commission 194h' },
-  { id: 'INS_COMM_1_I', title: 'Insurance Commission', category: 'BUSINESS_PROF', act2025Clause: '393(1) Sl. 1(i)', act1961Ref: '194D', ratePct: 2, noPanRatePct: 20, thresholdRupees: 20_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹20,000 (Rates in force: 2% Ind)', formNumber: 'Form 26Q', searchTags: 'insurance agent renewal commission 194d' },
-  { id: 'GOODS_8_II', title: 'Purchase of Goods (> ₹50L)', category: 'BUSINESS_PROF', act2025Clause: '393(1) Sl. 8(ii)', act1961Ref: '194Q', ratePct: 0.1, noPanRatePct: 5, thresholdRupees: 5_000_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'EXCESS_ONLY', thresholdLabel: 'Excess over ₹50,00,000', formNumber: 'Form 26Q', searchTags: 'goods buyer purchase material 194q' },
-  { id: 'BENEFIT_8_IV', title: 'Business Benefit or Perquisite', category: 'BUSINESS_PROF', act2025Clause: '393(1) Sl. 8(iv)', act1961Ref: '194R', ratePct: 10, noPanRatePct: 20, thresholdRupees: 20_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹20,000 / tax year', formNumber: 'Form 26Q', searchTags: 'gift trip car dealer incentive benefit perquisite 194r' },
-  { id: 'ECOMM_8_V', title: 'E-Commerce Operator Payout', category: 'BUSINESS_PROF', act2025Clause: '393(1) Sl. 8(v)', act1961Ref: '194O', ratePct: 0.1, noPanRatePct: 5, thresholdRupees: 500_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹5,00,000 (Ind/HUF w/ PAN)', formNumber: 'Form 26Q', searchTags: 'marketplace amazon flipkart digital platform seller 194o' },
-  { id: 'IND_PERSONAL_6_II', title: 'Ind/HUF Personal Contract / Prof.', category: 'BUSINESS_PROF', act2025Clause: '393(1) Sl. 6(ii)', act1961Ref: '194M', ratePct: 2, noPanRatePct: 20, thresholdRupees: 5_000_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹50,00,000 / tax year', formNumber: 'Form 26QD', searchTags: 'individual huf personal wedding renovation contractor 194m' },
-  { id: 'RENT_BLDG_2_II_B', title: 'Rent · Land / Building / Furniture', category: 'RENT_PROPERTY', act2025Clause: '393(1) Sl. 2(ii)(b)', act1961Ref: '194I(b)', ratePct: 10, noPanRatePct: 20, thresholdRupees: 50_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'MONTHLY_RENT', thresholdLabel: '₹50,000 / month or part', formNumber: 'Form 26Q', searchTags: 'office shop warehouse factory lease building rent 194i' },
-  { id: 'RENT_PLANT_2_II_A', title: 'Rent · Plant / Machinery / Equip.', category: 'RENT_PROPERTY', act2025Clause: '393(1) Sl. 2(ii)(a)', act1961Ref: '194I(a)', ratePct: 2, noPanRatePct: 20, thresholdRupees: 50_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'MONTHLY_RENT', thresholdLabel: '₹50,000 / month or part', formNumber: 'Form 26Q', searchTags: 'equipment crane server vehicle machinery hire rent 194i' },
-  { id: 'RENT_IND_2_I', title: 'Rent by Non-Audit Ind / HUF', category: 'RENT_PROPERTY', act2025Clause: '393(1) Sl. 2(i)', act1961Ref: '194IB', ratePct: 2, noPanRatePct: 20, thresholdRupees: 50_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'MONTHLY_RENT', thresholdLabel: '₹50,000 / month (last mo/tenancy)', formNumber: 'Form 26QC', searchTags: 'house rent residential tenant salaried 194ib' },
-  { id: 'PROP_TRANSFER_3_I', title: 'Purchase of Immovable Property', category: 'RENT_PROPERTY', act2025Clause: '393(1) Sl. 3(i)', act1961Ref: '194IA', ratePct: 1, noPanRatePct: 20, thresholdRupees: 5_000_000, aggregateThresholdRupees: 0, inclusiveThreshold: true, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '≥ ₹50,00,000 (price or SDV)', formNumber: 'Form 26QB', searchTags: 'flat house plot real estate stamp duty 194ia' },
-  { id: 'BANK_INT_GEN_5_II', title: 'Bank / Post Interest (General)', category: 'INTEREST_CAP', act2025Clause: '393(1) Sl. 5(ii)', act1961Ref: '194A', ratePct: 10, noPanRatePct: 20, thresholdRupees: 50_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹50,000 / bank / tax year', formNumber: 'Form 26Q', searchTags: 'fd fixed deposit bank post office interest 194a' },
-  { id: 'BANK_INT_SR_5_II', title: 'Bank Interest (Senior Citizen)', category: 'INTEREST_CAP', act2025Clause: '393(1) Sl. 5(ii)', act1961Ref: '194A', ratePct: 10, noPanRatePct: 20, thresholdRupees: 100_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹1,00,000 / bank (Senior Citizen)', formNumber: 'Form 26Q', searchTags: 'senior citizen fd interest pensioner 194a' },
-  { id: 'OTHER_INT_5_III', title: 'Interest Other Than Bank / Sec.', category: 'INTEREST_CAP', act2025Clause: '393(1) Sl. 5(iii)', act1961Ref: '194A', ratePct: 10, noPanRatePct: 20, thresholdRupees: 10_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹10,000 / tax year', formNumber: 'Form 26Q', searchTags: 'unsecured loan nbfc inter corporate deposit interest 194a' },
-  { id: 'DIVIDEND_7', title: 'Dividend (Domestic Company)', category: 'INTEREST_CAP', act2025Clause: '393(1) Sl. 7', act1961Ref: '194', ratePct: 10, noPanRatePct: 20, thresholdRupees: 10_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹10,000 non-cash (§ 393(4) Sl. 10)', formNumber: 'Form 26Q', searchTags: 'dividend equity preference shares 194' },
-  { id: 'PARTNER_3_7', title: 'Partner Salary / Bonus / Interest', category: 'CASH_VDA_PARTNER', act2025Clause: '393(3) Sl. 7', act1961Ref: '194T', ratePct: 10, noPanRatePct: 20, thresholdRupees: 20_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹20,000 / tax year (by Firm)', formNumber: 'Form 26Q', searchTags: 'partner remuneration salary bonus commission interest firm llp 194t' },
-  { id: 'VDA_8_VI', title: 'Virtual Digital Asset (Crypto)', category: 'CASH_VDA_PARTNER', act2025Clause: '393(1) Sl. 8(vi)', act1961Ref: '194S', ratePct: 1, noPanRatePct: 20, thresholdRupees: 10_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹10,000 (₹50,000 specified person)', formNumber: 'Form 26QE', searchTags: 'crypto bitcoin nft virtual digital asset vda 194s' },
-  { id: 'CASH_WITHDRAW_3_5', title: 'Cash Withdrawal from Bank', category: 'CASH_VDA_PARTNER', act2025Clause: '393(3) Sl. 5', act1961Ref: '194N', ratePct: 2, noPanRatePct: 20, thresholdRupees: 10_000_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'EXCESS_ONLY', thresholdLabel: 'Excess over ₹1 Cr (₹3 Cr Co-op)', formNumber: 'Form 26Q', searchTags: 'cash withdrawal bank post office cooperative 194n' },
-  { id: 'LOTTERY_3_1', title: 'Lottery / Crossword / Horse Race', category: 'CASH_VDA_PARTNER', act2025Clause: '393(3) Sl. 1 & 3', act1961Ref: '194B / 194BB', ratePct: 30, noPanRatePct: 30, thresholdRupees: 10_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹10,000 single transaction', formNumber: 'Form 26Q', searchTags: 'lottery betting horse race puzzle winnings 194b 194bb' },
-  { id: 'ONLINE_GAME_3_2', title: 'Online Game Net Winnings', category: 'CASH_VDA_PARTNER', act2025Clause: '393(3) Sl. 2', act1961Ref: '194BA', ratePct: 30, noPanRatePct: 30, thresholdRupees: 0, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: 'Nil (on net winnings)', formNumber: 'Form 26Q', searchTags: 'online gaming fantasy poker esports 194ba' },
-  { id: 'TCS_LRS_EDU_MED_7A', title: 'TCS · LRS Edu / Medical (> ₹10L)', category: 'TCS_394', isTcs: true, act2025Clause: '394(1) Sl. 7(a)', act1961Ref: '206C(1G)(i)', ratePct: 2, noPanRatePct: 5, thresholdRupees: 1_000_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'EXCESS_ONLY', thresholdLabel: 'Excess over ₹10,00,000 (0% if edu loan u/s 129)', formNumber: 'Form 27EQ', searchTags: 'tcs lrs forex remittance education medical 206c 1g 394' },
-  { id: 'TCS_LRS_OTHER_7B', title: 'TCS · LRS Other Purposes (> ₹10L)', category: 'TCS_394', isTcs: true, act2025Clause: '394(1) Sl. 7(b)', act1961Ref: '206C(1G)(ii)', ratePct: 20, noPanRatePct: 20, thresholdRupees: 1_000_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'EXCESS_ONLY', thresholdLabel: 'Excess over ₹10,00,000 / tax year', formNumber: 'Form 27EQ', searchTags: 'tcs lrs forex remittance investment gift foreign 206c 1g 394' },
-  { id: 'TCS_OVERSEAS_TOUR_8', title: 'TCS · Overseas Tour Package', category: 'TCS_394', isTcs: true, act2025Clause: '394(1) Sl. 8', act1961Ref: '206C(1G)(b)', ratePct: 2, noPanRatePct: 5, thresholdRupees: 0, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: 'Nil threshold (2% flat u/s 394(1) Sl. 8)', formNumber: 'Form 27EQ', searchTags: 'tcs overseas tour holiday package travel forex 206c 394' },
-  { id: 'TCS_MOTOR_VEH_6A', title: 'TCS · Motor Vehicle / Luxury Goods', category: 'TCS_394', isTcs: true, act2025Clause: '394(1) Sl. 6(a)', act1961Ref: '206C(1F)', ratePct: 1, noPanRatePct: 5, thresholdRupees: 1_000_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: 'Exceeding ₹10,00,000 per vehicle/item', formNumber: 'Form 27EQ', searchTags: 'tcs car motor vehicle luxury goods 206c 1f 394' },
-  { id: 'TCS_SCRAP_MINERAL_4', title: 'TCS · Scrap / Timber / Minerals', category: 'TCS_394', isTcs: true, act2025Clause: '394(1) Sl. 3–5', act1961Ref: '206C(1)', ratePct: 2, noPanRatePct: 5, thresholdRupees: 0, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: 'Nil (exempt if Form 27C mfg u/s 394(2))', formNumber: 'Form 27EQ', searchTags: 'tcs scrap timber tendu coal iron ore minerals 206c 394' },
-  { id: 'TCS_LIQUOR_PARKING_1_9', title: 'TCS · Liquor / Parking / Toll / Quarry', category: 'TCS_394', isTcs: true, act2025Clause: '394(1) Sl. 1 & 9', act1961Ref: '206C(1)/(1C)', ratePct: 2, noPanRatePct: 5, thresholdRupees: 0, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: 'Nil (debit or receipt earlier)', formNumber: 'Form 27EQ', searchTags: 'tcs liquor alcohol parking toll plaza mine quarry 206c 394' }
+  { id: 'PROF_6_III_B', title: 'Professional Services / Royalty', category: 'BUSINESS_PROF', act2025Clause: '393(1) Sl. 6(iii)(b)', act1961Ref: '194J(b)', ratePct: 10, noPanRatePct: 20, thresholdRupees: 50_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹50,000 / tax year', formNumber: 'Form 140 (26Q)', searchTags: 'legal ca doctor audit consultant architect professional royalty 194j 140' },
+  { id: 'TECH_6_III_A', title: 'Technical Fees / Call Centre / Film', category: 'BUSINESS_PROF', act2025Clause: '393(1) Sl. 6(iii)(a)', act1961Ref: '194J(a)', ratePct: 2, noPanRatePct: 20, thresholdRupees: 50_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹50,000 / tax year', formNumber: 'Form 140 (26Q)', searchTags: 'fts software it technical services call centre cinematographic 194j 140' },
+  { id: 'DIRECTOR_6_III_C', title: 'Director Sitting Fees / Non-Salary', category: 'BUSINESS_PROF', act2025Clause: '393(1) Sl. 6(iii)(c)', act1961Ref: '194J(ba)', ratePct: 10, noPanRatePct: 20, thresholdRupees: 0, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: 'Nil (from ₹1)', formNumber: 'Form 140 (26Q)', searchTags: 'director sitting fees remuneration board 194j 140' },
+  { id: 'CONTRACTOR_IND_6_I_A', title: 'Contractor (Individual / HUF)', category: 'BUSINESS_PROF', act2025Clause: '393(1) Sl. 6(i)(a)', act1961Ref: '194C', ratePct: 1, noPanRatePct: 20, thresholdRupees: 30_000, aggregateThresholdRupees: 100_000, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹30,000 single / ₹1,00,000 agg.', formNumber: 'Form 140 (26Q)', searchTags: 'work labour job contract advertising catering transport 194c 140' },
+  { id: 'CONTRACTOR_OTH_6_I_B', title: 'Contractor (Company / Firm)', category: 'BUSINESS_PROF', act2025Clause: '393(1) Sl. 6(i)(b)', act1961Ref: '194C', ratePct: 2, noPanRatePct: 20, thresholdRupees: 30_000, aggregateThresholdRupees: 100_000, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹30,000 single / ₹1,00,000 agg.', formNumber: 'Form 140 (26Q)', searchTags: 'work labour contract company firm llp 194c 140' },
+  { id: 'COMM_1_II', title: 'Commission or Brokerage', category: 'BUSINESS_PROF', act2025Clause: '393(1) Sl. 1(ii)', act1961Ref: '194H', ratePct: 2, noPanRatePct: 20, thresholdRupees: 20_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹20,000 / tax year', formNumber: 'Form 140 (26Q)', searchTags: 'broker agent sales commission 194h 140' },
+  { id: 'INS_COMM_1_I', title: 'Insurance Commission', category: 'BUSINESS_PROF', act2025Clause: '393(1) Sl. 1(i)', act1961Ref: '194D', ratePct: 2, noPanRatePct: 20, thresholdRupees: 20_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹20,000 (Rates in force: 2% Ind)', formNumber: 'Form 140 (26Q)', searchTags: 'insurance agent renewal commission 194d 140' },
+  { id: 'GOODS_8_II', title: 'Purchase of Goods (> ₹50L)', category: 'BUSINESS_PROF', act2025Clause: '393(1) Sl. 8(ii)', act1961Ref: '194Q', ratePct: 0.1, noPanRatePct: 5, thresholdRupees: 5_000_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'EXCESS_ONLY', thresholdLabel: 'Excess over ₹50,00,000', formNumber: 'Form 140 (26Q)', searchTags: 'goods buyer purchase material 194q 140' },
+  { id: 'BENEFIT_8_IV', title: 'Business Benefit or Perquisite', category: 'BUSINESS_PROF', act2025Clause: '393(1) Sl. 8(iv)', act1961Ref: '194R', ratePct: 10, noPanRatePct: 20, thresholdRupees: 20_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹20,000 / tax year', formNumber: 'Form 140 (26Q)', searchTags: 'gift trip car dealer incentive benefit perquisite 194r 140' },
+  { id: 'ECOMM_8_V', title: 'E-Commerce Operator Payout', category: 'BUSINESS_PROF', act2025Clause: '393(1) Sl. 8(v)', act1961Ref: '194O', ratePct: 0.1, noPanRatePct: 5, thresholdRupees: 500_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹5,00,000 (Ind/HUF w/ PAN)', formNumber: 'Form 140 (26Q)', searchTags: 'marketplace amazon flipkart digital platform seller 194o 140' },
+  { id: 'IND_PERSONAL_6_II', title: 'Ind/HUF Personal Contract / Prof.', category: 'BUSINESS_PROF', act2025Clause: '393(1) Sl. 6(ii)', act1961Ref: '194M', ratePct: 2, noPanRatePct: 20, thresholdRupees: 5_000_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹50,00,000 / tax year', formNumber: 'Form 141 (26QD)', searchTags: 'individual huf personal wedding renovation contractor 194m 141' },
+  { id: 'RENT_BLDG_2_II_B', title: 'Rent · Land / Building / Furniture', category: 'RENT_PROPERTY', act2025Clause: '393(1) Sl. 2(ii)(b)', act1961Ref: '194I(b)', ratePct: 10, noPanRatePct: 20, thresholdRupees: 50_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'MONTHLY_RENT', thresholdLabel: '₹50,000 / month or part', formNumber: 'Form 140 (26Q)', searchTags: 'office shop warehouse factory lease building rent 194i 140' },
+  { id: 'RENT_PLANT_2_II_A', title: 'Rent · Plant / Machinery / Equip.', category: 'RENT_PROPERTY', act2025Clause: '393(1) Sl. 2(ii)(a)', act1961Ref: '194I(a)', ratePct: 2, noPanRatePct: 20, thresholdRupees: 50_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'MONTHLY_RENT', thresholdLabel: '₹50,000 / month or part', formNumber: 'Form 140 (26Q)', searchTags: 'equipment crane server vehicle machinery hire rent 194i 140' },
+  { id: 'RENT_IND_2_I', title: 'Rent by Non-Audit Ind / HUF', category: 'RENT_PROPERTY', act2025Clause: '393(1) Sl. 2(i)', act1961Ref: '194IB', ratePct: 2, noPanRatePct: 20, thresholdRupees: 50_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'MONTHLY_RENT', thresholdLabel: '₹50,000 / month (last mo/tenancy)', formNumber: 'Form 141 (26QC)', searchTags: 'house rent residential tenant salaried 194ib 141' },
+  { id: 'PROP_TRANSFER_3_I', title: 'Purchase of Immovable Property', category: 'RENT_PROPERTY', act2025Clause: '393(1) Sl. 3(i)', act1961Ref: '194IA', ratePct: 1, noPanRatePct: 20, thresholdRupees: 5_000_000, aggregateThresholdRupees: 0, inclusiveThreshold: true, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '≥ ₹50,00,000 (price or SDV)', formNumber: 'Form 141 (26QB)', searchTags: 'flat house plot real estate stamp duty 194ia 141' },
+  { id: 'BANK_INT_GEN_5_II', title: 'Bank / Post Interest (General)', category: 'INTEREST_CAP', act2025Clause: '393(1) Sl. 5(ii)', act1961Ref: '194A', ratePct: 10, noPanRatePct: 20, thresholdRupees: 50_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹50,000 / bank / tax year', formNumber: 'Form 140 (26Q)', searchTags: 'fd fixed deposit bank post office interest 194a 140' },
+  { id: 'BANK_INT_SR_5_II', title: 'Bank Interest (Senior Citizen)', category: 'INTEREST_CAP', act2025Clause: '393(1) Sl. 5(ii)', act1961Ref: '194A', ratePct: 10, noPanRatePct: 20, thresholdRupees: 100_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹1,00,000 / bank (Senior Citizen)', formNumber: 'Form 140 (26Q)', searchTags: 'senior citizen fd interest pensioner 194a 140' },
+  { id: 'OTHER_INT_5_III', title: 'Interest Other Than Bank / Sec.', category: 'INTEREST_CAP', act2025Clause: '393(1) Sl. 5(iii)', act1961Ref: '194A', ratePct: 10, noPanRatePct: 20, thresholdRupees: 10_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹10,000 / tax year', formNumber: 'Form 140 (26Q)', searchTags: 'unsecured loan nbfc inter corporate deposit interest 194a 140' },
+  { id: 'DIVIDEND_7', title: 'Dividend (Domestic Company)', category: 'INTEREST_CAP', act2025Clause: '393(1) Sl. 7', act1961Ref: '194', ratePct: 10, noPanRatePct: 20, thresholdRupees: 10_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹10,000 non-cash (§ 393(4) Sl. 10)', formNumber: 'Form 140 (26Q)', searchTags: 'dividend equity preference shares 194 140' },
+  { id: 'PARTNER_3_7', title: 'Partner Salary / Bonus / Interest', category: 'CASH_VDA_PARTNER', act2025Clause: '393(3) Sl. 7', act1961Ref: '194T', ratePct: 10, noPanRatePct: 20, thresholdRupees: 20_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹20,000 / tax year (by Firm)', formNumber: 'Form 140 (26Q)', searchTags: 'partner remuneration salary bonus commission interest firm llp 194t 140' },
+  { id: 'VDA_8_VI', title: 'Virtual Digital Asset (Crypto)', category: 'CASH_VDA_PARTNER', act2025Clause: '393(1) Sl. 8(vi)', act1961Ref: '194S', ratePct: 1, noPanRatePct: 20, thresholdRupees: 10_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹10,000 (₹50,000 specified person)', formNumber: 'Form 141/142 (26QE)', searchTags: 'crypto bitcoin nft virtual digital asset vda 194s 141 142' },
+  { id: 'CASH_WITHDRAW_3_5', title: 'Cash Withdrawal from Bank', category: 'CASH_VDA_PARTNER', act2025Clause: '393(3) Sl. 5', act1961Ref: '194N', ratePct: 2, noPanRatePct: 20, thresholdRupees: 10_000_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'EXCESS_ONLY', thresholdLabel: 'Excess over ₹1 Cr (₹3 Cr Co-op)', formNumber: 'Form 140 (26Q)', searchTags: 'cash withdrawal bank post office cooperative 194n 140' },
+  { id: 'LOTTERY_3_1', title: 'Lottery / Crossword / Horse Race', category: 'CASH_VDA_PARTNER', act2025Clause: '393(3) Sl. 1 & 3', act1961Ref: '194B / 194BB', ratePct: 30, noPanRatePct: 30, thresholdRupees: 10_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: '₹10,000 single transaction', formNumber: 'Form 140 (26Q)', searchTags: 'lottery betting horse race puzzle winnings 194b 194bb 140' },
+  { id: 'ONLINE_GAME_3_2', title: 'Online Game Net Winnings', category: 'CASH_VDA_PARTNER', act2025Clause: '393(3) Sl. 2', act1961Ref: '194BA', ratePct: 30, noPanRatePct: 30, thresholdRupees: 0, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: 'Nil (on net winnings)', formNumber: 'Form 140 (26Q)', searchTags: 'online gaming fantasy poker esports 194ba 140' },
+  { id: 'TCS_LRS_EDU_MED_7A', title: 'TCS · LRS Edu / Medical (> ₹10L)', category: 'TCS_394', isTcs: true, act2025Clause: '394(1) Sl. 7(a)', act1961Ref: '206C(1G)(i)', ratePct: 2, noPanRatePct: 5, thresholdRupees: 1_000_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'EXCESS_ONLY', thresholdLabel: 'Excess over ₹10,00,000 (0% if edu loan u/s 129)', formNumber: 'Form 143 (27EQ)', searchTags: 'tcs lrs forex remittance education medical 206c 1g 394 143' },
+  { id: 'TCS_LRS_OTHER_7B', title: 'TCS · LRS Other Purposes (> ₹10L)', category: 'TCS_394', isTcs: true, act2025Clause: '394(1) Sl. 7(b)', act1961Ref: '206C(1G)(ii)', ratePct: 20, noPanRatePct: 20, thresholdRupees: 1_000_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'EXCESS_ONLY', thresholdLabel: 'Excess over ₹10,00,000 / tax year', formNumber: 'Form 143 (27EQ)', searchTags: 'tcs lrs forex remittance investment gift foreign 206c 1g 394 143' },
+  { id: 'TCS_OVERSEAS_TOUR_8', title: 'TCS · Overseas Tour Package', category: 'TCS_394', isTcs: true, act2025Clause: '394(1) Sl. 8', act1961Ref: '206C(1G)(b)', ratePct: 2, noPanRatePct: 5, thresholdRupees: 0, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: 'Nil threshold (2% flat u/s 394(1) Sl. 8)', formNumber: 'Form 143 (27EQ)', searchTags: 'tcs overseas tour holiday package travel forex 206c 394 143' },
+  { id: 'TCS_MOTOR_VEH_6A', title: 'TCS · Motor Vehicle / Luxury Goods', category: 'TCS_394', isTcs: true, act2025Clause: '394(1) Sl. 6(a)', act1961Ref: '206C(1F)', ratePct: 1, noPanRatePct: 5, thresholdRupees: 1_000_000, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: 'Exceeding ₹10,00,000 per vehicle/item', formNumber: 'Form 143 (27EQ)', searchTags: 'tcs car motor vehicle luxury goods 206c 1f 394 143' },
+  { id: 'TCS_SCRAP_MINERAL_4', title: 'TCS · Scrap / Timber / Minerals', category: 'TCS_394', isTcs: true, act2025Clause: '394(1) Sl. 3–5', act1961Ref: '206C(1)', ratePct: 2, noPanRatePct: 5, thresholdRupees: 0, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: 'Nil (exempt if Form 127/27C mfg u/s 394(2))', formNumber: 'Form 143 (27EQ)', searchTags: 'tcs scrap timber tendu coal iron ore minerals 206c 394 143 127' },
+  { id: 'TCS_LIQUOR_PARKING_1_9', title: 'TCS · Liquor / Parking / Toll / Quarry', category: 'TCS_394', isTcs: true, act2025Clause: '394(1) Sl. 1 & 9', act1961Ref: '206C(1)/(1C)', ratePct: 2, noPanRatePct: 5, thresholdRupees: 0, aggregateThresholdRupees: 0, inclusiveThreshold: false, thresholdMode: 'FULL_ONCE_EXCEEDED', thresholdLabel: 'Nil (debit or receipt earlier)', formNumber: 'Form 143 (27EQ)', searchTags: 'tcs liquor alcohol parking toll plaza mine quarry 206c 394 143' }
 ];
 
 export function searchSec393Tds(query = '', category = 'ALL') {
@@ -916,7 +962,9 @@ export function evaluateSec393Tds({ entryId = 'PROF_6_III_B', paymentAmount = 12
     crossed = pay > entry.thresholdRupees;
     taxableBase = crossed ? pay : 0;
   } else {
-    crossed = entry.thresholdRupees === 0
+    // Sec 393(4) Sl. 11(c): E-commerce Ind/HUF ₹5L threshold applies only if PAN/Aadhaar is furnished
+    const mandatoryNoPanEcomm = entry.id === 'ECOMM_8_V' && noPan;
+    crossed = (entry.thresholdRupees === 0 || mandatoryNoPanEcomm)
       ? pay > 0
       : entry.inclusiveThreshold
         ? total >= entry.thresholdRupees
@@ -936,7 +984,9 @@ export function evaluateSec393Tds({ entryId = 'PROF_6_III_B', paymentAmount = 12
       : noPan
         ? isTcs
           ? `Sec 397(2)(b)(ii) No-PAN TCS higher rate (${entry.noPanRatePct}% — 2× rate or 5%, max 20%) applied.`
-          : `Sec 397(2)(b) No-PAN higher rate (${entry.noPanRatePct}%) applied.`
+          : entry.id === 'ECOMM_8_V'
+            ? `Sec 393(4) Sl. 11(c): ₹5L Ind/HUF exemption forfeited without PAN/Aadhaar; ${entry.noPanRatePct}% TDS applies from ₹1.`
+            : `Sec 397(2)(b) No-PAN higher rate (${entry.noPanRatePct}%) applied.`
         : entry.thresholdMode === 'EXCESS_ONLY'
           ? `${taxTag} applied on ${formatInr(taxableBase)} exceeding ${formatInr(entry.thresholdRupees)} threshold.`
           : `Threshold crossed (${entry.thresholdLabel}); ${taxTag} applies on full ${formatInr(pay)} u/s ${entry.act2025Clause}.`;
@@ -1046,7 +1096,7 @@ export function computeFirmRemuneration(rawInput = {}) {
 
 export const DEPRECIATION_ASSET_BLOCKS = [
   { id: 'PLANT_15', label: 'Plant & Cars (15%)', ratePct: 15, additionalEligible: true, ruleNote: 'Appendix I Part A III(1)–(2)' },
-  { id: 'COMPUTERS_40', label: 'Computers & SW (40%)', ratePct: 40, additionalEligible: false, ruleNote: 'Appendix I Part A III(8)' },
+  { id: 'COMPUTERS_40', label: 'Computers & SW (40%)', ratePct: 40, additionalEligible: false, ruleNote: 'Appendix I Part A III(5)' },
   { id: 'BUILDINGS_10', label: 'Commercial Bldg (10%)', ratePct: 10, additionalEligible: false, ruleNote: 'Appendix I Part A I(2)' },
   { id: 'BUILDINGS_5', label: 'Residential Bldg (5%)', ratePct: 5, additionalEligible: false, ruleNote: 'Appendix I Part A I(1)' },
   { id: 'FURNITURE_10', label: 'Furniture & Elec (10%)', ratePct: 10, additionalEligible: false, ruleNote: 'Appendix I Part A II' },
@@ -1410,7 +1460,7 @@ export function evaluatePreAuditRedFlags(rawInput = {}) {
       flagged: cashExpenseDisallowed36 > 0,
       exposure: cashExpenseDisallowed36,
       sectionRef: '36',
-      note: cashExpenseDisallowed36 > 0 ? '100% disallowance in P&L computation + Form No. 26 reporting.' : 'Within daily cash threshold.'
+      note: cashExpenseDisallowed36 > 0 ? '100% disallowance in P&L computation + Form No. 26 (3CD) reporting.' : 'Within daily cash threshold.'
     },
     {
       id: 'MSME_37_2G',
@@ -1434,7 +1484,7 @@ export function evaluatePreAuditRedFlags(rawInput = {}) {
       flagged: cashLoanPenalty450 > 0,
       exposure: cashLoanPenalty450,
       sectionRef: '185',
-      note: cashLoanPenalty450 > 0 ? '100% direct penalty u/s 450 (Form No. 26 reporting).' : 'No § 185 breach.'
+      note: cashLoanPenalty450 > 0 ? '100% direct penalty u/s 450 (Form No. 26 (3CD) reporting).' : 'No § 185 breach.'
     },
     {
       id: 'CASH_186',
@@ -1463,8 +1513,8 @@ export function evaluatePreAuditRedFlags(rawInput = {}) {
     combinedExposure: totalIncomeAddBack + totalCashPenalties,
     checks,
     advisoryNote: redFlagCount === 0
-      ? 'Clean pre-audit ledger check across § 35–37 and § 185–186; ready for Form No. 26 (§ 63) sign-off.'
-      : `${redFlagCount} compliance red flag(s) detected before ITR/Form No. 26 finalisation.`
+      ? 'Clean pre-audit ledger check across § 35–37 and § 185–186; ready for Form No. 26 (3CD · § 63) sign-off.'
+      : `${redFlagCount} compliance red flag(s) detected before ITR/Form No. 26 (3CD) finalisation.`
   };
 }
 
