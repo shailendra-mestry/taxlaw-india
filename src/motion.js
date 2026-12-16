@@ -367,3 +367,31 @@ export function formatIndianDigits(value) {
   const n = Math.max(0, Math.round(Number(value) || 0));
   return n.toLocaleString('en-IN');
 }
+
+// Smooth 60fps reading scroll progress indicator (compositor transform: scaleX)
+let progressScrollCleanup = null;
+export function attachReaderProgressBar(fillEl) {
+  if (progressScrollCleanup) {
+    progressScrollCleanup();
+    progressScrollCleanup = null;
+  }
+  if (!fillEl) return;
+
+  let rafPending = false;
+  const sync = () => {
+    rafPending = false;
+    const doc = document.documentElement;
+    const maxScroll = Math.max(0, doc.scrollHeight - window.innerHeight);
+    const ratio = maxScroll > 20 ? Math.max(0, Math.min(1, window.scrollY / maxScroll)) : 0;
+    fillEl.style.transform = `scaleX(${ratio.toFixed(4)})`;
+  };
+
+  sync();
+  const onScroll = () => {
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(sync);
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  progressScrollCleanup = () => window.removeEventListener('scroll', onScroll);
+}

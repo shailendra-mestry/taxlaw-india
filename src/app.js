@@ -6,10 +6,13 @@ import {
   attachActiveClauseTracker,
   attachClauseScrubber,
   attachHorizontalEdgeFades,
+  attachReaderProgressBar,
   attachSheetDragToDismiss,
   formatIndianDigits,
   setupSlidingPill
 } from './motion.js';
+
+const TAB_ORDER = ['home', 'browse', 'search', 'tools', 'saved'];
 import {
   escapeHtml,
   extractSectionAnchors,
@@ -49,6 +52,7 @@ const ACT_RULE_PRESETS = [
 const state = {
   db: null,
   tab: 'home', // home | browse | search | tools | saved
+  pendingTransition: 'none', // push | pop | tab-next | tab-prev | fade | none
   readerStack: [], // [sectionId]
   readerBadges: {}, // { [id]: badge }
   activeSection: null,
@@ -135,12 +139,13 @@ function shortBadgeFor(sec) {
   return `§ ${sec.number}`;
 }
 
-function openSection(sectionId, { pushToStack = true, scrollToClause = null } = {}) {
+function openSection(sectionId, { pushToStack = true, scrollToClause = null, transition = null } = {}) {
   const sec = state.db.getSectionById(sectionId);
   if (!sec) {
     showToast('Provision not found in offline corpus');
     return;
   }
+  state.pendingTransition = transition || (pushToStack ? 'push' : 'fade');
   state.compareOpen = false;
   state.activeSection = sec;
   state.pendingScrollClause = scrollToClause;
@@ -188,6 +193,7 @@ function openReference(docId, refToken) {
 }
 
 function goHome() {
+  state.pendingTransition = (state.activeSection || state.compareOpen) ? 'pop' : (state.tab !== 'home' ? 'tab-prev' : 'none');
   state.compareOpen = false;
   state.activeSection = null;
   state.readerStack = [];
@@ -268,13 +274,13 @@ function renderHome() {
 
       <div class="section-label">Statutory Corpus</div>
       <div class="doc-grid">
-        ${docs.map((d) => {
+        ${docs.map((d, idx) => {
           const isActiveLaw = d.id === 'act_2025' || d.id === 'rules_2026';
           const isRules = d.id.startsWith('rules');
           const wmYear = d.id === 'act_2025' ? '25' : d.id === 'rules_2026' ? '26' : d.id === 'act_1961' ? '61' : '62';
           const badgeLabel = isActiveLaw ? 'ACTIVE' : 'LEGACY';
           return `
-            <button type="button" class="doc-card ${isActiveLaw ? 'active-law' : 'legacy-law'} ${isRules ? 'doc-rules' : ''}" data-browse-doc="${escapeHtml(d.id)}">
+            <button type="button" class="doc-card stagger-in ${isActiveLaw ? 'active-law' : 'legacy-law'} ${isRules ? 'doc-rules' : ''}" style="--stagger:${idx};" data-browse-doc="${escapeHtml(d.id)}">
               <div class="doc-card-head">
                 <span class="doc-card-tag">${d.sectionCount} provisions · ${d.chapterCount} chapters</span>
                 <span class="doc-card-badge ${isActiveLaw ? 'active' : 'legacy'}">${badgeLabel}</span>
@@ -351,26 +357,28 @@ function renderBrowse() {
           const isOpen = state.expandedChapterId === ch.id;
           const secs = isOpen ? db.getSectionsByChapter(ch.id) : [];
           return `
-            <div class="card">
+            <div class="card ${isOpen ? 'chapter-open' : ''}">
               <button type="button" class="list-row" data-toggle-chapter="${ch.id}">
                 <div style="flex:1;min-width:0;">
                   <div style="font-size:11px;font-weight:600;color:var(--secondary);letter-spacing:0.05em;">CHAPTER ${escapeHtml(ch.chapterNumber)} · ${escapeHtml(ch.sectionRange)}</div>
                   <div style="font-size:15px;font-weight:600;margin-top:2px;">${escapeHtml(ch.title)}</div>
                   <div style="font-size:12px;color:var(--on-surface-var);margin-top:2px;">${ch.sectionCount} provisions</div>
                 </div>
-                <span style="font-size:13px;font-weight:600;color:var(--primary);">${isOpen ? '−' : '+'}</span>
+                <span class="browse-chevron" aria-hidden="true">${ICONS.next}</span>
               </button>
               ${isOpen ? `
-                ${secs.map((s) => `
-                  <div class="inset-divider"></div>
-                  <button type="button" class="list-row" data-open-section="${s.id}">
-                    <div style="flex:1;min-width:0;">
-                      <span class="tnum" style="font-weight:600;color:var(--primary);margin-right:6px;">${escapeHtml(shortBadgeFor(s))}</span>
-                      <span style="font-size:14px;">${escapeHtml(s.title)}</span>
-                    </div>
-                    <span>${ICONS.next}</span>
-                  </button>
-                `).join('')}
+                <div class="chapter-secs-wrap">
+                  ${secs.map((s) => `
+                    <div class="inset-divider"></div>
+                    <button type="button" class="list-row" data-open-section="${s.id}">
+                      <div style="flex:1;min-width:0;">
+                        <span class="tnum" style="font-weight:600;color:var(--primary);margin-right:6px;">${escapeHtml(shortBadgeFor(s))}</span>
+                        <span style="font-size:14px;">${escapeHtml(s.title)}</span>
+                      </div>
+                      <span>${ICONS.next}</span>
+                    </button>
+                  `).join('')}
+                </div>
               ` : ''}
             </div>
           `;
@@ -388,7 +396,7 @@ function renderSearchResultsOnly() {
     if (!rec.length) {
       return `
         <div class="card" style="padding:18px;text-align:center;color:var(--on-surface-var);font-size:13.5px;">
-          Search by section number (<code>202</code>, <code>2(22)</code>, <code>Rule 15</code>) or full-text FTS keywords across all 2,253 provisions.
+          Search by section number (<code>202</code>, <code>2(22)</code>, <code>Rule 15</code>) or full-text FTS keywords across all 2,339 provisions.
         </div>
       `;
     }
@@ -801,6 +809,7 @@ function renderReader() {
           </div>
         </div>
       ` : ''}
+      <div class="reader-progress-track" aria-hidden="true"><div class="reader-progress-fill" id="reader-progress-fill"></div></div>
     </div>
 
     <div class="shell" style="padding-top:16px;">
@@ -1161,7 +1170,17 @@ function render() {
   else if (state.tab === 'tools') mainHtml = renderToolsScreen(state.db, state);
   else mainHtml = renderSaved();
 
-  appEl.innerHTML = `${mainHtml}${renderDock()}${renderModals()}`;
+  const tx = state.pendingTransition || 'none';
+  state.pendingTransition = 'none';
+  const txClass = tx === 'push' ? 'view-stage-push'
+    : tx === 'pop' ? 'view-stage-pop'
+      : tx === 'tab-next' ? 'view-stage-tab-next'
+        : tx === 'tab-prev' ? 'view-stage-tab-prev'
+          : tx === 'fade' ? 'view-stage-fade'
+            : '';
+
+  const wrappedMain = txClass ? `<div class="${txClass}">${mainHtml}</div>` : mainHtml;
+  appEl.innerHTML = `${wrappedMain}${renderDock()}${renderModals()}`;
   wireMotionAfterRender();
 }
 
@@ -1216,14 +1235,18 @@ function wireMotionAfterRender() {
 
   const modalPanel = document.querySelector('.sheet-panel');
   const modalBackdrop = document.querySelector('.sheet-backdrop');
+  document.body.classList.toggle('has-sheet', Boolean(modalPanel));
   if (modalPanel) {
     attachSheetDragToDismiss(modalPanel, modalBackdrop, () => {
+      document.body.classList.remove('has-sheet');
       state.showSettingsModal = false;
       state.showNoteModal = false;
       state.comparePickerSide = null;
       render();
     });
   }
+
+  attachReaderProgressBar(document.getElementById('reader-progress-fill'));
 
   const defCard = document.getElementById('sec2-popover-card');
   if (defCard) {
@@ -1447,7 +1470,13 @@ appEl.addEventListener('click', async (ev) => {
   }
 
   if (target.dataset.nav) {
-    state.tab = target.dataset.nav;
+    const nextTab = target.dataset.nav;
+    const prevIdx = TAB_ORDER.indexOf(state.tab);
+    const nextIdx = TAB_ORDER.indexOf(nextTab);
+    if (nextTab !== state.tab) {
+      state.pendingTransition = nextIdx > prevIdx ? 'tab-next' : 'tab-prev';
+    }
+    state.tab = nextTab;
     state.activeSection = null;
     state.compareOpen = false;
     render();
@@ -1484,6 +1513,7 @@ appEl.addEventListener('click', async (ev) => {
   if (target.dataset.browseDoc) {
     state.browseDocId = target.dataset.browseDoc;
     state.expandedChapterId = null;
+    state.pendingTransition = 'tab-next';
     state.tab = 'browse';
     render();
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -1492,6 +1522,7 @@ appEl.addEventListener('click', async (ev) => {
   if (target.dataset.selectBrowseDoc) {
     state.browseDocId = target.dataset.selectBrowseDoc;
     state.expandedChapterId = null;
+    state.pendingTransition = 'fade';
     render();
     return;
   }
@@ -1504,13 +1535,18 @@ appEl.addEventListener('click', async (ev) => {
 
   if (target.dataset.jumpTool !== undefined) {
     state.tools.tab = Number(target.dataset.jumpTool);
+    state.pendingTransition = 'tab-next';
     state.tab = 'tools';
     render();
     window.scrollTo({ top: 0, behavior: 'auto' });
     return;
   }
   if (target.dataset.toolTab !== undefined) {
-    state.tools.tab = Number(target.dataset.toolTab);
+    const nextTool = Number(target.dataset.toolTab);
+    if (nextTool !== state.tools.tab) {
+      state.pendingTransition = nextTool > state.tools.tab ? 'tab-next' : 'tab-prev';
+    }
+    state.tools.tab = nextTool;
     render();
     return;
   }
@@ -1560,7 +1596,11 @@ appEl.addEventListener('click', async (ev) => {
     return;
   }
   if (target.dataset.savedTab !== undefined) {
-    state.savedTab = Number(target.dataset.savedTab);
+    const nextSaved = Number(target.dataset.savedTab);
+    if (nextSaved !== state.savedTab) {
+      state.pendingTransition = nextSaved > state.savedTab ? 'tab-next' : 'tab-prev';
+    }
+    state.savedTab = nextSaved;
     render();
     return;
   }
@@ -1696,7 +1736,7 @@ appEl.addEventListener('click', async (ev) => {
     if (idx >= 0) {
       state.readerStack = state.readerStack.slice(0, idx + 1);
     }
-    openSection(hopId, { pushToStack: false });
+    openSection(hopId, { pushToStack: false, transition: 'pop' });
     return;
   }
   if (target.dataset.scrollBlock !== undefined) {
@@ -1782,8 +1822,8 @@ appEl.addEventListener('click', async (ev) => {
   if (act === 'reader-back') {
     state.readerStack.pop();
     const prev = state.readerStack[state.readerStack.length - 1];
-    if (prev) openSection(prev, { pushToStack: false });
-    else { state.activeSection = null; render(); }
+    if (prev) openSection(prev, { pushToStack: false, transition: 'pop' });
+    else { state.pendingTransition = 'pop'; state.activeSection = null; render(); }
     return;
   }
   if (act === 'toggle-find') {
@@ -1823,6 +1863,7 @@ appEl.addEventListener('click', async (ev) => {
   if (act === 'open-settings') { state.showSettingsModal = true; render(); return; }
   if (act === 'close-settings') { state.showSettingsModal = false; render(); return; }
   if (act === 'open-compare-home') {
+    state.pendingTransition = 'push';
     state.compareLeft = state.db.findSectionByNumber('act_2025', '202');
     state.compareRight = state.db.findSectionByNumber('act_1961', '115BAC');
     state.compareMode = 0;
@@ -1831,6 +1872,7 @@ appEl.addEventListener('click', async (ev) => {
     return;
   }
   if (act === 'open-compare-from-reader' && state.activeSection) {
+    state.pendingTransition = 'push';
     const related = state.db.getRelatedProvisions(state.activeSection.id);
     const eq = related.find((r) => /Equivalent|Implements|Related Rule/.test(r.relationTag));
     state.compareLeft = state.activeSection;
@@ -1844,7 +1886,7 @@ appEl.addEventListener('click', async (ev) => {
     render();
     return;
   }
-  if (act === 'close-compare') { state.compareOpen = false; render(); return; }
+  if (act === 'close-compare') { state.pendingTransition = 'pop'; state.compareOpen = false; render(); return; }
   if (act === 'swap-compare') {
     [state.compareLeft, state.compareRight] = [state.compareRight, state.compareLeft];
     render();

@@ -361,6 +361,59 @@ button, input, select, textarea {
   max-width: 880px;
   margin: 0 auto;
   padding: calc(12px + env(safe-area-inset-top)) 16px calc(108px + env(safe-area-inset-bottom));
+  transform-origin: center top;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
+}
+
+body.has-sheet .shell {
+  transform: scale(0.985);
+  opacity: 0.88;
+}
+
+.view-stage-push {
+  animation: viewPushIn 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.view-stage-pop {
+  animation: viewPopIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.view-stage-tab-next {
+  animation: viewTabNext 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.view-stage-tab-prev {
+  animation: viewTabPrev 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.view-stage-fade {
+  animation: viewFadeIn 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes viewPushIn {
+  from { opacity: 0.25; transform: translateX(18px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes viewPopIn {
+  from { opacity: 0.35; transform: translateX(-16px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes viewTabNext {
+  from { opacity: 0.35; transform: translateX(12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes viewTabPrev {
+  from { opacity: 0.35; transform: translateX(-12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes viewFadeIn {
+  from { opacity: 0.4; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.stagger-in {
+  animation: cardStaggerReveal 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(min(var(--stagger, 0), 6) * 20ms);
+}
+@keyframes cardStaggerReveal {
+  from { opacity: 0; transform: translateY(8px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .topbar {
@@ -370,14 +423,37 @@ button, input, select, textarea {
   background: color-mix(in srgb, var(--bg) 96%, transparent);
   border-bottom: 1px solid transparent;
   padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
-  transition: background-color 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
+  transition: background-color 220ms ease, border-color 220ms ease, box-shadow 220ms ease, backdrop-filter 220ms ease;
 }
 .topbar.scrolled {
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
-  border-bottom-color: var(--outline);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.06);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border-bottom-color: color-mix(in srgb, var(--outline) 85%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 22px rgba(0, 0, 0, 0.06);
+}
+.reader-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: color-mix(in srgb, var(--outline) 35%, transparent);
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+.topbar.scrolled .reader-progress-track {
+  opacity: 1;
+}
+.reader-progress-fill {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--primary), var(--tertiary));
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
 }
 .topbar-inner {
   max-width: 880px;
@@ -483,7 +559,29 @@ button, input, select, textarea {
   border: 1px solid var(--outline);
   border-radius: 16px;
   overflow: hidden;
-  transition: background-color 220ms ease, border-color 220ms ease;
+  transition: background-color 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
+}
+.card.chapter-open {
+  border-color: color-mix(in srgb, var(--primary) 42%, var(--outline));
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+}
+.browse-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--primary);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease;
+}
+.card.chapter-open .browse-chevron {
+  transform: rotate(90deg);
+}
+.chapter-secs-wrap {
+  animation: calloutReveal 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: top center;
+}
+@keyframes calloutReveal {
+  from { opacity: 0.3; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 .card + .card, .section-gap { margin-top: 16px; }
 .section-label {
@@ -629,6 +727,11 @@ button, input, select, textarea {
   height: 2.5px;
   border-radius: 99px;
   background: var(--tertiary);
+  animation: underlineSlideIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes underlineSlideIn {
+  from { transform: scaleX(0.35); opacity: 0.35; }
+  to { transform: scaleX(1); opacity: 1; }
 }
 
 .segmented {
@@ -688,6 +791,18 @@ button, input, select, textarea {
   text-align: left;
   cursor: pointer;
   overflow: hidden;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease, border-color 180ms ease;
+}
+@media (hover: hover) {
+  .doc-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.07);
+    border-color: color-mix(in srgb, var(--primary) 35%, var(--outline));
+  }
+  .search-strip:hover {
+    border-color: color-mix(in srgb, var(--primary) 40%, var(--outline));
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+  }
 }
 .doc-card.active-law {
   border-top: 2.5px solid var(--primary);
@@ -784,14 +899,14 @@ button, input, select, textarea {
   display: flex;
   align-items: center;
   gap: 2px;
-  background: color-mix(in srgb, var(--dock-bg) 92%, transparent);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  background: color-mix(in srgb, var(--dock-bg) 88%, transparent);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
   color: var(--dock-fg);
   padding: 6px;
   border-radius: 26px;
-  border: 1px solid rgba(255,255,255,0.14);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255,255,255,0.16);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -1px 0 rgba(0,0,0,0.22), 0 16px 38px rgba(0, 0, 0, 0.3);
   max-width: 480px;
   width: 100%;
   touch-action: pan-y;
@@ -801,6 +916,7 @@ button, input, select, textarea {
   left: 0;
   border-radius: 20px;
   background: var(--surface);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
   pointer-events: none;
   z-index: 0;
 }
@@ -820,11 +936,18 @@ button, input, select, textarea {
   font-size: 10.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: color 180ms ease, transform 90ms ease-out;
+  transition: color 180ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.nav-item:active { transform: scale(0.95); }
+.nav-item:active { transform: scale(0.93); }
 .nav-item.active {
   color: var(--on-bg);
+}
+.nav-item.active svg {
+  animation: navIconPop 260ms cubic-bezier(0.22, 1.35, 0.36, 1) both;
+}
+@keyframes navIconPop {
+  from { transform: scale(0.86); }
+  to { transform: scale(1.04); }
 }
 
 /* Legal Reader */
@@ -1360,10 +1483,11 @@ button, input, select, textarea {
   right: 0;
   bottom: 0;
   z-index: 35;
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border-top: 1px solid var(--outline);
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  backdrop-filter: blur(20px) saturate(175%);
+  -webkit-backdrop-filter: blur(20px) saturate(175%);
+  border-top: 1px solid color-mix(in srgb, var(--outline) 85%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 -4px 18px rgba(0, 0, 0, 0.05);
   padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
 }
 .reader-bottom-inner {
@@ -1552,14 +1676,16 @@ button, input, select, textarea {
   inset: 0;
   z-index: 60;
   background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  animation: fadeBackdrop 180ms ease both;
+  animation: fadeBackdrop 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 @keyframes fadeBackdrop {
-  from { background: rgba(0, 0, 0, 0); }
-  to { background: rgba(0, 0, 0, 0.45); }
+  from { background: rgba(0, 0, 0, 0); backdrop-filter: blur(0px); }
+  to { background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(4px); }
 }
 @media (min-width: 680px) {
   .sheet-backdrop { align-items: center; }
@@ -1569,13 +1695,16 @@ button, input, select, textarea {
   max-width: 520px;
   max-height: 85vh;
   overflow-y: auto;
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
   color: var(--on-bg);
   border-radius: 22px 22px 0 0;
   border: 1px solid var(--outline);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 -10px 42px rgba(0, 0, 0, 0.22);
   padding: 10px 18px calc(22px + env(safe-area-inset-bottom));
   touch-action: pan-y;
-  animation: sheetEnter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: sheetEnter 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .sheet-handle {
   width: 36px;
@@ -1585,8 +1714,8 @@ button, input, select, textarea {
   margin: 0 auto 12px;
 }
 @keyframes sheetEnter {
-  from { opacity: 0; transform: translateY(28px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(32px) scale(0.975); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 @media (min-width: 680px) {
   .sheet-panel { border-radius: 22px; padding-bottom: 20px; }
@@ -1596,22 +1725,25 @@ button, input, select, textarea {
   position: fixed;
   left: 50%;
   bottom: calc(88px + env(safe-area-inset-bottom));
-  transform: translateX(-50%) translateY(12px);
+  transform: translateX(-50%) translateY(16px) scale(0.94);
   opacity: 0;
   pointer-events: none;
   z-index: 90;
-  background: var(--dock-bg);
+  background: color-mix(in srgb, var(--dock-bg) 90%, transparent);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
   color: var(--dock-fg);
-  padding: 9px 15px;
+  border: 1px solid rgba(255,255,255,0.14);
+  padding: 9px 16px;
   border-radius: 999px;
   font-size: 13px;
   font-weight: 600;
-  box-shadow: 0 10px 26px rgba(0,0,0,0.28);
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 12px 28px rgba(0,0,0,0.28);
+  transition: opacity 220ms ease, transform 280ms cubic-bezier(0.22, 1.32, 0.36, 1);
 }
 .toast.show {
   opacity: 1;
-  transform: translateX(-50%) translateY(0);
+  transform: translateX(-50%) translateY(0) scale(1);
 }
 
 .ios-banner {
