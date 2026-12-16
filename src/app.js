@@ -394,9 +394,17 @@ function renderSearchResultsOnly() {
   if (!q) {
     const rec = store.recentSearches;
     if (!rec.length) {
+      const sampleQueries = ['202', '2(22)', 'Rule 15', 'Appendix I', 'capital gain'];
       return `
-        <div class="card" style="padding:18px;text-align:center;color:var(--on-surface-var);font-size:13.5px;">
-          Search by section number (<code>202</code>, <code>2(22)</code>, <code>Rule 15</code>) or full-text FTS keywords across all 2,339 provisions.
+        <div class="card" style="padding:22px 18px;text-align:center;">
+          <div style="width:40px;height:40px;margin:0 auto 10px;border-radius:12px;background:var(--primary-container);color:var(--primary);display:flex;align-items:center;justify-content:center;">${ICONS.search}</div>
+          <div style="font-size:15px;font-weight:600;margin-bottom:4px;">Instant Statutory Lookup</div>
+          <div style="color:var(--on-surface-var);font-size:13px;line-height:1.45;max-width:42ch;margin:0 auto 14px;">
+            Search section numbers (<code>202</code>, <code>2(22)</code>, <code>Rule 15</code>) or FTS keywords across all 2,339 provisions.
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;">
+            ${sampleQueries.map((sq) => `<button type="button" class="chip-btn" data-use-recent-search="${escapeHtml(sq)}">${escapeHtml(sq)}</button>`).join('')}
+          </div>
         </div>
       `;
     }
@@ -1014,8 +1022,12 @@ function renderModals() {
 
   if (state.showSettingsModal) {
     const themes = [
-      ['AUTO', 'Auto'], ['LIGHT', 'Alabaster'], ['WHITE', 'Pure White'], ['SEPIA', 'Warm Sepia'],
-      ['DARK', 'OLED Dark'], ['VANTA', 'Vanta Black']
+      ['AUTO', 'Auto', 'A/D', 'linear-gradient(135deg,#F6F3EC 50%,#141519 50%)', '#1A4B5C'],
+      ['LIGHT', 'Alabaster', 'Aa', '#F6F3EC', '#1B1D21'],
+      ['WHITE', 'White', 'Aa', '#FFFFFF', '#141518'],
+      ['SEPIA', 'Sepia', 'Aa', '#F3EBDA', '#292016'],
+      ['DARK', 'Dark', 'Aa', '#141519', '#DCD8CF'],
+      ['VANTA', 'Vanta', 'Aa', '#000000', '#DFDDD6']
     ];
     const lineSpacings = [
       ['COMPACT', 'Compact'], ['BALANCED', 'Balanced'], ['AIRY', 'Relaxed']
@@ -1042,9 +1054,12 @@ function renderModals() {
             <span style="font-weight:600;color:var(--secondary);margin-right:6px;">(1)</span><sup class="amend-sup">86</sup><span class="amend-br">[</span>Tax on income up to <span class="tnum">₹12,00,000</span><span class="amend-br">]</span> u/s 156 receives rebate as specified.
           </div>
           <div class="section-label">Reading Theme</div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
-            ${themes.map(([id, label]) => `
-              <button type="button" class="chip-btn ${s.theme === id ? 'selected' : ''}" data-set-theme="${id}">${label}</button>
+          <div class="theme-grid">
+            ${themes.map(([id, label, glyph, bg, ink]) => `
+              <button type="button" class="theme-swatch-btn ${s.theme === id ? 'selected' : ''}" data-set-theme="${id}">
+                <span class="theme-swatch-tile" style="background:${bg};color:${ink};">${glyph}</span>
+                <span class="theme-swatch-label">${label}</span>
+              </button>
             `).join('')}
           </div>
           <div class="section-label">Reading Font</div>
@@ -1058,7 +1073,8 @@ function renderModals() {
             `).join('')}
           </div>
           <div class="section-label">Line Spacing</div>
-          <div class="segmented" style="margin-bottom:14px;">
+          <div class="segmented" data-seg-key="line-spacing" style="margin-bottom:14px;">
+            <span class="sliding-pill" aria-hidden="true"></span>
             ${lineSpacings.map(([id, label]) => `
               <button type="button" class="${(s.lineSpacing || 'BALANCED') === id ? 'selected' : ''}" data-set-line-spacing="${id}">${label}</button>
             `).join('')}
@@ -1066,8 +1082,8 @@ function renderModals() {
           <div class="section-label">Text Size (${s.fontSize} pt)</div>
           <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;">
             <button type="button" class="icon-btn" data-font-delta="-1">A−</button>
-            <div style="flex:1;height:4px;border-radius:99px;background:var(--surface-var);overflow:hidden;">
-              <div style="height:100%;background:var(--primary);width:${((s.fontSize - 13) / 9) * 100}%;"></div>
+            <div style="flex:1;height:5px;border-radius:99px;background:var(--surface-var);overflow:hidden;">
+              <div style="height:100%;background:var(--primary);border-radius:99px;transition:width 220ms cubic-bezier(0.22,1,0.36,1);width:${((s.fontSize - 13) / 9) * 100}%;"></div>
             </div>
             <button type="button" class="icon-btn" data-font-delta="1">A+</button>
           </div>

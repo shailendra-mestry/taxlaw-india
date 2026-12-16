@@ -1399,7 +1399,7 @@ function renderTaxRatesTab() {
       <div style="padding:12px 16px 4px;font-size:12px;color:var(--on-surface-var);">${escapeHtml(c.sub)}</div>
       ${c.rows.map(([l, r], idx) => `
         ${idx > 0 ? '<div class="inset-divider"></div>' : ''}
-        <div class="list-row" style="cursor:default;padding:10px 16px;">
+        <div class="list-row static-row" style="padding:10px 16px;">
           <span style="font-size:14px;">${escapeHtml(l)}</span>
           <span class="tnum" style="font-weight:600;color:var(--primary);">${escapeHtml(r)}</span>
         </div>
@@ -1443,12 +1443,14 @@ function renderCalendarTab(db, ts) {
           </div>
           <div style="font-weight:600;font-size:15px;margin-top:8px;">${escapeHtml(ev.title)}</div>
           <div style="font-size:13px;color:var(--on-surface-var);margin-top:3px;">${escapeHtml(ev.description)}</div>
-          ${ev.sectionRef ? `
-            <button type="button" data-open-ref="act_2025:${escapeHtml(ev.sectionRef.replace(/[^\dA-Za-z\-]/g, ''))}"
+          ${ev.sectionRef ? (() => {
+            const primaryRef = ev.sectionRef.split('/')[0].replace(/^s\.?\s*/i, '').trim();
+            return `
+            <button type="button" data-open-ref="act_2025:${escapeHtml(primaryRef)}"
                     style="margin-top:8px;border:none;background:none;padding:0;color:var(--primary);font-size:12.5px;font-weight:600;cursor:pointer;">
               § ${escapeHtml(ev.sectionRef)} →
-            </button>
-          ` : ''}
+            </button>`;
+          })() : ''}
         </div>
       `).join('')}
     </div>

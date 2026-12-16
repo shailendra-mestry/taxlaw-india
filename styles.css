@@ -334,6 +334,11 @@ button, input, select, textarea {
   color: inherit;
 }
 
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 .tnum {
   font-variant-numeric: tabular-nums;
 }
@@ -607,6 +612,8 @@ body.has-sheet .shell {
   transition: transform 90ms ease-out, background-color 120ms ease;
 }
 .list-row:active { background: var(--surface-var); transform: scale(0.985); }
+.list-row.static-row { cursor: default; user-select: text; }
+.list-row.static-row:active { background: transparent; transform: none; }
 .inset-divider {
   height: 1px;
   margin-left: 16px;
@@ -984,6 +991,52 @@ body.has-sheet .shell {
 .reader-article.serif {
   font-family: 'Literata', Georgia, 'Times New Roman', serif;
 }
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.theme-swatch-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.theme-swatch-btn:active { transform: scale(0.95); }
+.theme-swatch-tile {
+  width: 100%;
+  height: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid var(--outline);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+.theme-swatch-btn.selected .theme-swatch-tile {
+  border: 2px solid var(--tertiary);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--tertiary) 22%, transparent);
+}
+.theme-swatch-label {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--on-surface-var);
+  white-space: nowrap;
+}
+.theme-swatch-btn.selected .theme-swatch-label {
+  font-weight: 600;
+  color: var(--on-bg);
+}
+
 .font-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1378,25 +1431,31 @@ body.has-sheet .shell {
 .comfort-row-title { font-size: 13px; font-weight: 600; color: var(--on-bg); }
 .comfort-row-sub { font-size: 11.5px; color: var(--on-surface-var); }
 .comfort-switch {
-  width: 38px;
-  height: 22px;
+  width: 40px;
+  height: 24px;
   border-radius: 999px;
   background: var(--outline);
   position: relative;
   flex-shrink: 0;
-  transition: background-color 180ms ease;
+  transition: background-color 200ms ease;
 }
 .comfort-switch::after {
   content: '';
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
   background: var(--surface);
-  box-shadow: 0 1px 3px rgba(0,0,0,0.2);
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 2px 5px rgba(0,0,0,0.22);
+  transition: transform 240ms cubic-bezier(0.34, 1.45, 0.64, 1), width 140ms ease;
+}
+.comfort-row:active .comfort-switch::after {
+  width: 24px;
+}
+.comfort-row:active .comfort-switch.on::after {
+  transform: translateX(12px);
 }
 .comfort-switch.on {
   background: var(--primary);
