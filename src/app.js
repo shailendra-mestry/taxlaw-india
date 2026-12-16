@@ -130,7 +130,7 @@ function applyThemeAndFontSettings() {
 
 function shortBadgeFor(sec) {
   if (!sec) return '§';
-  if (sec.itemType === 'schedule') return sec.number;
+  if (sec.itemType === 'schedule' || sec.itemType === 'appendix') return sec.number;
   if (sec.itemType === 'rule') return `R.${sec.number}`;
   return `§ ${sec.number}`;
 }
@@ -784,7 +784,7 @@ function renderReader() {
       <div class="topbar-inner">
         <button type="button" class="icon-btn" data-action="reader-back" title="Back">${ICONS.back}</button>
         <div class="topbar-title-wrap">
-          <div class="topbar-title">${sec.itemType === 'schedule' ? sec.number : sec.itemType === 'rule' ? `Rule ${escapeHtml(sec.number)}` : `Section ${escapeHtml(sec.number)}`}</div>
+          <div class="topbar-title">${(sec.itemType === 'schedule' || sec.itemType === 'appendix') ? escapeHtml(sec.number) : sec.itemType === 'rule' ? `Rule ${escapeHtml(sec.number)}` : `Section ${escapeHtml(sec.number)}`}</div>
           ${breadcrumbHtml}
         </div>
         <button type="button" class="icon-btn ${state.showFindBar ? 'active' : ''}" data-action="toggle-find" title="Find in section">${ICONS.find}</button>
@@ -1834,7 +1834,11 @@ appEl.addEventListener('click', async (ev) => {
     const related = state.db.getRelatedProvisions(state.activeSection.id);
     const eq = related.find((r) => /Equivalent|Implements|Related Rule/.test(r.relationTag));
     state.compareLeft = state.activeSection;
-    state.compareRight = eq ? state.db.getSectionById(eq.sectionId) : state.db.findSectionByNumber('act_1961', state.activeSection.number);
+    const fallbackDoc = state.activeSection.docId === 'act_2025' ? 'act_1961'
+      : state.activeSection.docId === 'act_1961' ? 'act_2025'
+      : state.activeSection.docId === 'rules_2026' ? 'rules_1962'
+      : 'rules_2026';
+    state.compareRight = eq ? state.db.getSectionById(eq.sectionId) : state.db.findSectionByNumber(fallbackDoc, state.activeSection.number);
     state.compareMode = 0;
     state.compareOpen = true;
     render();

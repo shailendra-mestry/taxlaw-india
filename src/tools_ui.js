@@ -1354,7 +1354,7 @@ function renderRedFlagWizardResultHtml(r) {
 function renderTaxRatesTab() {
   const cards = [
     {
-      title: 'New Tax Regime (AY 2026-27)',
+      title: 'New Tax Regime (TY 2026-27 · AY 2026-27+)',
       sub: 'Section 202 (Act 2025) · Section 115BAC(1A) (Act 1961)',
       rows: [
         ['Up to ₹4,00,000', 'Nil'], ['₹4,00,001 – ₹8,00,000', '5%'], ['₹8,00,001 – ₹12,00,000', '10%'],
@@ -1420,8 +1420,8 @@ function renderCalendarTab(db, ts) {
       const blob = `${ev.title} ${ev.description} ${ev.category}`.toLowerCase();
       if (ts.calEntity === 'Salaried') return /non-audit|individual|itr|advance tax/.test(blob);
       if (ts.calEntity === 'Company') return /company|corporate|transfer pricing|audit/.test(blob);
-      if (ts.calEntity === 'Audit Case') return /audit|3cb|3cd|3ce/.test(blob);
-      if (ts.calEntity === 'Deductor') return /tds|tcs|challan|24q|26q|form 16/.test(blob);
+      if (ts.calEntity === 'Audit Case') return /audit|3cb|3cd|3ce|transfer pricing|92e/.test(blob);
+      if (ts.calEntity === 'Deductor') return /tds|tcs|challan|24q|26q|form 16|138|140|142|143|144|147|148|15cc|remittance/.test(blob);
       return true;
     });
   }

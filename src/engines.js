@@ -317,8 +317,9 @@ export function computeCapGainsExemption(rawInput = {}) {
     if (input.sourceType === 'RESIDENTIAL_HOUSE') {
       exemptHouse = Math.min(Math.min(grossGain, TEN_CRORE), cappedHouseCost);
     } else {
-      const effectiveSale = Math.min(netSale, TEN_CRORE);
-      const proportional = Math.round((grossGain * cappedHouseCost) / effectiveSale);
+      // Sec 86(1): proportional formula is Gain * min(Cost, 10 Cr) / Net Sale.
+      // Sec 86(8) caps Cost of new asset at 10 Cr; Sec 86(9) caps only CGAS deposit under sub-sec (2).
+      const proportional = Math.round((grossGain * cappedHouseCost) / netSale);
       exemptHouse = Math.min(grossGain, proportional);
     }
   }
@@ -1391,7 +1392,7 @@ export function evaluateLossSetOff(rawInput = {}) {
     advisoryParts.push('Cross-head HP loss capped at ₹2,00,000 u/s 109(1)(b); excess carried forward 8 yrs u/s 110.');
   }
   if (!dueDateValid && belatedForfeited > 0) {
-    advisoryParts.push(`Belated ITR forfeits ${formatInr(belatedForfeited)} in Business/Spec/Capital loss carry-forward (§ 111–113); HP loss (§ 110) survives.`);
+    advisoryParts.push(`Belated ITR forfeits ${formatInr(belatedForfeited)} in Business/Spec/Capital loss carry-forward u/s 121 (§ 111–113); HP loss (§ 110) survives.`);
   }
   if (vdaLapsed > 0) {
     advisoryParts.push(`VDA/Crypto loss of ${formatInr(vdaLapsed)} permanently lapses u/s 194 Sl. No. 4 (cannot set off or carry forward).`);

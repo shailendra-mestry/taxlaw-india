@@ -163,10 +163,11 @@ export class LawDatabase {
       ORDER BY CASE r.relation_tag
         WHEN 'Equivalent 1961 Act' THEN 1
         WHEN 'Equivalent 2025 Act' THEN 1
+        WHEN '1962 Rule Equivalent' THEN 1
+        WHEN '2026 Rule Equivalent' THEN 1
         WHEN 'Implements Section' THEN 2
         WHEN 'Related Rule' THEN 3
-        WHEN '1962 Rule Equivalent' THEN 4
-        ELSE 5 END, s.sort_order ASC
+        ELSE 4 END, s.sort_order ASC
       LIMIT 25
     `, [Number(sectionId)]);
   }
@@ -265,7 +266,7 @@ export class LawDatabase {
     const numArgs = [];
     let filterSql = '';
     if (docFilter === 'schedules') {
-      filterSql = "AND s.item_type = 'schedule'";
+      filterSql = "AND s.item_type IN ('schedule', 'appendix')";
     } else if (docFilter && docFilter !== 'all') {
       filterSql = 'AND s.doc_id = ?';
       numArgs.push(docFilter);
@@ -306,7 +307,7 @@ export class LawDatabase {
       const ftsQuery = tokens.map((t) => `${t}*`).join(' AND ');
       const ftsArgs = [ftsQuery];
       let ftsFilter = '';
-      if (docFilter === 'schedules') ftsFilter = "AND s.item_type = 'schedule'";
+      if (docFilter === 'schedules') ftsFilter = "AND s.item_type IN ('schedule', 'appendix')";
       else if (docFilter && docFilter !== 'all') {
         ftsFilter = 'AND s.doc_id = ?';
         ftsArgs.push(docFilter);
@@ -333,7 +334,7 @@ export class LawDatabase {
         const like = `%${trimmed}%`;
         const likeArgs = [like, like];
         let likeFilter = '';
-        if (docFilter === 'schedules') likeFilter = "AND s.item_type = 'schedule'";
+        if (docFilter === 'schedules') likeFilter = "AND s.item_type IN ('schedule', 'appendix')";
         else if (docFilter && docFilter !== 'all') {
           likeFilter = 'AND s.doc_id = ?';
           likeArgs.push(docFilter);

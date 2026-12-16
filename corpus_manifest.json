@@ -1,10 +1,10 @@
 {
-  "dbVersion": 9,
-  "dbSizeBytes": 12046336,
-  "sha256": "9e2e7f47a927e97830782e2ac5212cd1db1c94cbe6922bd7b31d959e0a74f160",
+  "dbVersion": 10,
+  "dbSizeBytes": 12099584,
+  "sha256": "0eb0dcf726d8e3f7e6becff01de8716c11d4f09385465c895ea954f09f44f901",
   "dbUrl": "https://shailendra-mestry.github.io/taxlaw-india/assets/taxlaw.db",
   "updatedAt": "2026-12-16",
-  "summary": "Release v2.5.2: Full statutory audit, Mauritius 10% FTS, Forms 56-179 fixes, Rules 1962 (13-134 + New App I-IV)",
+  "summary": "Release v2.5.3: Sec 86 formula & Sec 121 loss citation fixes, 1,818 Rules/Act cross-links, Appendix UI & Calendar filter parity",
   "latestAppVersionCode": 9,
   "latestAppVersionName": "2.5.2",
   "appUpdateUrl": "https://github.com/shailendra-mestry/taxlaw-india"
